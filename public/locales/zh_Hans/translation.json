@@ -53,6 +53,7 @@
     "Manually input cut end point": "手动输入剪切终点",
     "Manually input cut start point": "手动输入剪切起点",
     "Zoom in more to view waveform": "放大以查看波形",
+    "Rendering waveform…": "正在渲染波形…",
     "Export each track as individual files": "将每个轨道导出为单独的文件",
     "Include more tracks from other file": "包含其它文件中的更多轨道",
     "Discard or extract unprocessable tracks to separate files?": "丢弃或提取无法处理的轨道到单独文件？",

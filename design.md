@@ -342,6 +342,19 @@
 
 ## 11. 变更记录
 
+### 2027-01-01 · 修复「显示波形」长素材不出波形（v1.25）
+
+- **现象**：点击「显示波形」按钮后不显示音频波形。CDP 复现：4s 短素材波形正常；600s 素材点击后按钮已激活、时间轴多出一行空白，无任何波形，也无任何报错（`logs/` 零 ERROR，ffmpeg 管线单独直跑正常出 PNG）。
+- **根因**（两个叠加）：
+  1. `calcShouldShowWaveform` 要求 `zoomedDuration < 60×8=480s`（`App.jsx` 旧 L94），长于 8 分钟的素材开关打开后按设计不渲染，只应显示「放大以查看波形」提示；但该提示条 `bottom: timelineHeight` 定位错了——它悬浮在时间轴**上方**（视频画面上，实测 rect y=339 vs 时间轴 y=375），而新增的空白时间轴行里什么都没有，用户看起来就是「点了没反应」。
+  2. 波形渲染窗口固定为播放头周围 60s（`useWaveform` 依赖 `commandedTime`），即使渲染也只能覆盖可见时间轴的一小段。
+- **修复**：
+  - `src/App.jsx`：新增 `waveformMaxWindow = 1800`，`calcShouldShowWaveform` 改为 `zoomedDuration < 1800`（可见时长 30 分钟内直接渲染，超过仍提示放大，兼顾 ffmpeg 解码耗时）；`useWaveform` 调用改为传 `zoomWindowStartTime`（不再传 `commandedTime`）并向 `Timeline` 传新增的 `waveformLoading`。
+  - `src/hooks/useWaveform.js`：波形改为**覆盖整个可见时间轴**（与缩略图同思路）——窗口 `window = max(60, zoomedDuration)`，锚点 `aroundTime = zoomWindowStartTime + window/2`，依赖 `[filePath, zoomWindowStartTime, zoomedDuration, …]` 500ms 防抖重渲染（随滚动/缩放更新，不再逐次 seek 重建，播放中零开销）；渲染期间旧波形保留不闪；新增 `pendingRerunRef`，渲染进行中依赖再变化时完成后自动补一轮（修掉原「in-flight 期间改依赖则该轮丢失」）；新增返回值 `waveformLoading`。
+  - `src/Timeline.jsx`：两个提示条定位 `bottom: timelineHeight` → `bottom: 0`（贴在时间轴行内，`pointerEvents: 'none'` 不挡点击）；新增「正在渲染波形…」提示（`waveformLoading && !waveform` 时显示，已有旧波形时不遮挡）。
+  - 语言包：`public/locales/{en,zh_Hans}/translation.json` 各 +1 键 `Rendering waveform…`（正在渲染波形…）。
+- **验证**：CDP 9/9 PASS——600s 素材：点击 → 600ms 内出现「正在渲染波形…」（y=375，时间轴行内）→ 约 2~4s 波形出现且 `left:0%` `width:100%` 铺满可见时间轴；4s 素材回归：波形正常铺满；全程无 `Failed to render waveform`、无页面异常。`react-scripts test`（CI）5 套件 19 条全 PASS（注：裸 `npx jest` 会因 `.babelrc` 引用的 `babel-plugin-transform-class-properties` 缺失而挂，须用 CRA 入口）；改动文件 ESLint 无新增（`App.jsx` 余 4 条既有）。
+
 ### 2027-01-01 · 修复浮层/弹层退出后不卸载、吞掉中部点击（v1.24）
 
 - **现象**：用真实 356MB 视频（`D:\迅雷下载\1224011\Testfile\Testfile.mp4`）完整回归导入/播放/片段/导出/截帧/缩略图/波形时发现——导出完成（单个、批量、合并）或关闭设置/导出确认弹层后，进度浮层「正在导出…」或弹层以 `opacity: 0` 永久残留在 DOM 中，中央一大片区域被透明层覆盖，`elementFromPoint(390, 300)` 命中的是残留层而非 `<video>`，点击被吞；清空队列后再导入、二次导出也受影响。

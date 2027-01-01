@@ -41,7 +41,7 @@ const Timeline = memo(({
   durationSafe, getCurrentTime, startTimeOffset, playerTime, commandedTime,
   zoom, neighbouringFrames, seekAbs, apparentCutSegments,
   setCurrentSegIndex, currentSegIndexSafe, invertCutSegments, inverseCutSegments, formatTimecode,
-  waveform, shouldShowWaveform, shouldShowKeyframes, timelineHeight, thumbnails,
+  waveform, waveformLoading, shouldShowWaveform, shouldShowKeyframes, timelineHeight, thumbnails,
   onZoomWindowStartTimeChange, waveformEnabled, thumbnailsEnabled,
   playing, isFileOpened, onWheel, commandedTimeRef,
 }) => {
@@ -266,8 +266,14 @@ const Timeline = memo(({
         </div>
 
         {(waveformEnabled && !thumbnailsEnabled && !shouldShowWaveform) && (
-          <div style={{ position: 'absolute', display: 'flex', alignItems: 'center', justifyContent: 'center', height: timelineHeight, bottom: timelineHeight, left: 0, right: 0, color: theme.onSurfaceVariant, fontSize: 12 }}>
+          <div style={{ position: 'absolute', display: 'flex', alignItems: 'center', justifyContent: 'center', height: timelineHeight, bottom: 0, left: 0, right: 0, color: theme.onSurfaceVariant, fontSize: 12, pointerEvents: 'none' }}>
             {t('Zoom in more to view waveform')}
+          </div>
+        )}
+
+        {(waveformEnabled && !thumbnailsEnabled && shouldShowWaveform && waveformLoading && !waveform) && (
+          <div style={{ position: 'absolute', display: 'flex', alignItems: 'center', justifyContent: 'center', height: timelineHeight, bottom: 0, left: 0, right: 0, color: theme.onSurfaceVariant, fontSize: 12, pointerEvents: 'none' }}>
+            {t('Rendering waveform…')}
           </div>
         )}
 

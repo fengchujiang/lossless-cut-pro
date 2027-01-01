@@ -91,7 +91,10 @@ const { focusWindow } = electron.remote.require('./electron');
 
 
 const ffmpegExtractWindow = 60;
-const calcShouldShowWaveform = (zoomedDuration) => (zoomedDuration != null && zoomedDuration < ffmpegExtractWindow * 8);
+// Waveform covers the whole visible timeline (capped): beyond this visible duration the
+// ffmpeg decode cost grows too much, so we ask the user to zoom in instead.
+const waveformMaxWindow = 1800;
+const calcShouldShowWaveform = (zoomedDuration) => (zoomedDuration != null && zoomedDuration < waveformMaxWindow);
 const calcShouldShowKeyframes = (zoomedDuration) => (zoomedDuration != null && zoomedDuration < ffmpegExtractWindow * 8);
 
 
@@ -826,7 +829,7 @@ const App = memo(() => {
   const shouldShowWaveform = calcShouldShowWaveform(zoomedDuration);
 
   const { neighbouringFrames, findNearestKeyFrameTime } = useKeyframes({ keyframesEnabled, filePath, commandedTime, mainVideoStream, detectedFps, ffmpegExtractWindow });
-  const { waveform } = useWaveform({ filePath, commandedTime, zoomedDuration, waveformEnabled, mainAudioStream, shouldShowWaveform, ffmpegExtractWindow });
+  const { waveform, waveformLoading } = useWaveform({ filePath, zoomWindowStartTime, zoomedDuration, waveformEnabled, mainAudioStream, shouldShowWaveform, ffmpegExtractWindow });
 
   const resetState = useCallback(() => {
     const video = videoRef.current;
@@ -3120,6 +3123,7 @@ const App = memo(() => {
         <Timeline
           shouldShowKeyframes={shouldShowKeyframes}
           waveform={waveform}
+          waveformLoading={waveformLoading}
           shouldShowWaveform={shouldShowWaveform}
           waveformEnabled={waveformEnabled}
           thumbnailsEnabled={thumbnailsEnabled}

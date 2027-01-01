@@ -404,6 +404,7 @@
     "Export each track as individual files": "Export each track as individual files",
     "Edit track {{trackNum}} metadata": "Edit track {{trackNum}} metadata",
     "Zoom in more to view waveform": "Zoom in more to view waveform",
+    "Rendering waveform…": "Rendering waveform…",
     "Manually input cut start point": "Manually input cut start point",
     "Manually input cut end point": "Manually input cut end point",
     "Show waveform": "Show waveform",
