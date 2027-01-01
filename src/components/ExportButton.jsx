@@ -1,13 +1,13 @@
 import React, { memo } from 'react';
-import { FiScissors } from 'react-icons/fi';
-import { FaFileExport } from 'react-icons/fa';
 import { useTranslation } from 'react-i18next';
 
-import { primaryColor } from '../colors';
+import { Button } from './ui';
+import { ContentCut, Download } from './Icons';
 
 
-const ExportButton = memo(({ enabledOutSegments, areWeCutting, autoMerge, onClick, size = 1 }) => {
-  const CutIcon = areWeCutting ? FiScissors : FaFileExport;
+// "Export selected": exports only the currently opened/selected file
+const ExportButton = memo(({ enabledOutSegments, areWeCutting, autoMerge, onClick, compact = false }) => {
+  const CutIcon = areWeCutting ? ContentCut : Download;
 
   const { t } = useTranslation();
 
@@ -18,21 +18,22 @@ const ExportButton = memo(({ enabledOutSegments, areWeCutting, autoMerge, onClic
     exportButtonTitle = t('Export {{ num }} segments', { num: enabledOutSegments.length });
   }
 
-  const exportButtonText = autoMerge && enabledOutSegments && enabledOutSegments.length > 1 ? t('Export+merge') : t('Export');
+  const exportButtonText = autoMerge && enabledOutSegments && enabledOutSegments.length > 1
+    ? t('Export selected+merge')
+    : t('Export selected');
 
   return (
-    <div
-      style={{ cursor: 'pointer', background: primaryColor, borderRadius: size * 5, paddingTop: size * 1, paddingBottom: size * 2.5, paddingLeft: size * 7, paddingRight: size * 7, fontSize: size * 13 }}
+    <Button
+      variant="filled"
+      size={compact ? 'sm' : 'md'}
+      icon={CutIcon}
       onClick={onClick}
       title={exportButtonTitle}
-      role="button"
+      iconSize={compact ? 16 : 18}
+      style={{ marginLeft: compact ? 4 : 8, fontWeight: 500 }}
     >
-      <CutIcon
-        style={{ verticalAlign: 'middle', marginRight: size * 4 }}
-        size={size * 15}
-      />
       {exportButtonText}
-    </div>
+    </Button>
   );
 });
 

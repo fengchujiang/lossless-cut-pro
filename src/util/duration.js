@@ -3,8 +3,18 @@ import padStart from 'lodash/padStart';
 export function formatDuration({ seconds: secondsIn, fileNameFriendly, showMs = true, shorten = false, fps }) {
   const seconds = secondsIn || 0;
   const secondsAbs = Math.abs(seconds);
-  const minutes = Math.floor((secondsAbs / 60) % 60);
-  const hours = Math.floor(secondsAbs / 60 / 60);
+
+  // Round to whole milliseconds before splitting into fields. Doing the split
+  // with floating point first turned e.g. 10.033 into 10.032 (because 10.033 - 10
+  // is 0.032999999999999475). The same formatter is used for the cut point
+  // inputs, the segment cards and the output file names, so the truncation was
+  // visible everywhere (and ended up in exported file names).
+  const totalMs = Math.round(secondsAbs * 1000);
+  const wholeSeconds = Math.floor(totalMs / 1000);
+  const ms = (totalMs - (wholeSeconds * 1000)) / 1000;
+
+  const minutes = Math.floor((wholeSeconds / 60) % 60);
+  const hours = Math.floor(wholeSeconds / 60 / 60);
 
   // Be nice to filenames and use .
   const delim = fileNameFriendly ? '.' : ':';
@@ -17,13 +27,12 @@ export function formatDuration({ seconds: secondsIn, fileNameFriendly, showMs = 
 
   const minutesPadded = shorten && hours === 0 ? `${minutes}` : padStart(minutes, 2, '0');
 
-  const secondsPadded = padStart(Math.floor(secondsAbs) % 60, 2, '0');
-  const ms = secondsAbs - Math.floor(secondsAbs);
+  const secondsPadded = padStart(wholeSeconds % 60, 2, '0');
   let msPart = '';
   if (showMs && !(shorten && ms === 0)) {
     const msPadded = fps != null
       ? padStart(Math.floor(ms * fps), 2, '0')
-      : padStart(Math.floor(ms * 1000), 3, '0');
+      : padStart(Math.round(ms * 1000), 3, '0');
     msPart = `.${msPadded}`;
   }
 

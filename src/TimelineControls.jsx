@@ -1,49 +1,125 @@
-import React, { memo } from 'react';
-import { FaHandPointLeft, FaHandPointRight, FaStepBackward, FaStepForward, FaCaretLeft, FaCaretRight, FaPause, FaPlay, FaImages, FaKey } from 'react-icons/fa';
-import { GiSoundWaves } from 'react-icons/gi';
-import { IoMdKey } from 'react-icons/io';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-// import useTraceUpdate from 'use-trace-update';
 
 import { getSegColors } from './util/colors';
 import { formatDuration, parseDuration } from './util/duration';
-import { primaryTextColor } from './colors';
+import { errorToast } from './util';
+import useRepeatPress from './hooks/useRepeatPress';
 import SetCutpointButton from './components/SetCutpointButton';
+import { IconButton } from './components/ui';
+import {
+  ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, CutEnd, CutStart, GraphicEq, Key,
+  Pause, Play, SkipNext, SkipPrevious, ViewCarousel,
+} from './components/Icons';
+import { theme } from './colors';
+
+// Below this width the single-line advanced control set no longer fits. Instead
+// of dropping buttons (as an earlier revision did), the jump cluster moves to a
+// second row so every advanced control stays reachable at any window width.
+const SINGLE_ROW_MIN = 780;
+// Below this width the transport row switches to denser sizes so it still fits
+// even with the task queue drawer open on a small window.
+const DENSE_MAX = 500;
+
+const TRANSPORT_ROW_HEIGHT = 44;
+const JUMP_ROW_HEIGHT = 32;
 
 const TimelineControls = memo(({
   seekAbs, currentSegIndexSafe, cutSegments, currentCutSeg, setCutStart, setCutEnd,
   setCurrentSegIndex, cutStartTimeManual, setCutStartTimeManual, cutEndTimeManual, setCutEndTimeManual,
   duration, jumpCutEnd, jumpCutStart, startTimeOffset, setCutTime, currentApparentCutSeg,
   playing, shortStep, togglePlay, setTimelineMode, hasAudio, hasVideo, timelineMode,
-  keyframesEnabled, toggleKeyframesEnabled, seekClosestKeyframe, simpleMode,
+  keyframesEnabled, toggleKeyframesEnabled, seekClosestKeyframe, simpleMode, onExtraHeightChange,
 }) => {
   const { t } = useTranslation();
 
+  const rowRef = useRef();
+  const [rowWidth, setRowWidth] = useState(null);
+
+  // Holding the frame-step buttons keeps stepping, exactly like clicking them
+  // over and over (first step immediately, then a steady repeat).
+  const frameBackPress = useRepeatPress(() => shortStep(-1));
+  const frameForwardPress = useRepeatPress(() => shortStep(1));
+
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) return undefined;
+
+    let raf;
+    const measure = () => setRowWidth((prev) => (prev === el.offsetWidth ? prev : el.offsetWidth));
+    measure();
+
+    if (typeof ResizeObserver === 'undefined') return undefined;
+
+    // Defer observer callbacks to the next frame to avoid ResizeObserver loop errors
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measure);
+    });
+    observer.observe(el);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+    };
+  }, []);
+
+  // undefined until measured, so the very first paint never flickers into the
+  // wrong layout.
+  const measured = rowWidth != null && rowWidth > 0;
+  const advanced = !simpleMode;
+  const twoRows = advanced && measured && rowWidth < SINGLE_ROW_MIN;
+  const dense = measured && rowWidth < DENSE_MAX;
+
+  // Tell App how much taller the bottom bar got, so the preview / timeline
+  // (which are positioned against bottomBarHeight) stay in sync.
+  const extraHeight = twoRows ? JUMP_ROW_HEIGHT : 0;
+  useEffect(() => {
+    if (onExtraHeightChange) onExtraHeightChange(extraHeight);
+  }, [extraHeight, onExtraHeightChange]);
+  useEffect(() => () => {
+    if (onExtraHeightChange) onExtraHeightChange(0);
+  }, [onExtraHeightChange]);
+
+  let inputWidth = 106;
+  if (dense) inputWidth = 82;
+  else if (twoRows) inputWidth = 96;
+  const inputFont = dense ? 11 : 12;
+  const smallBtnStyle = dense ? { width: 26, height: 26 } : undefined;
+  const cutGap = dense ? 2 : 4;
+  const smallIconSize = dense ? 16 : 18;
 
   function renderJumpCutpointButton(direction) {
     const newIndex = currentSegIndexSafe + direction;
     const seg = cutSegments[newIndex];
 
-    const getSegButtonStyle = ({ segActiveBgColor, segBorderColor }) => ({ background: segActiveBgColor, border: `2px solid ${segBorderColor}`, borderRadius: 6, color: 'white', fontSize: 14, textAlign: 'center', lineHeight: '11px', fontWeight: 'bold' });
-
-    let segButtonStyle;
-
-    if (seg) {
-      const { segActiveBgColor, segBorderColor } = getSegColors(seg);
-      segButtonStyle = getSegButtonStyle({ segActiveBgColor, segBorderColor });
-    } else {
-      segButtonStyle = getSegButtonStyle({ segActiveBgColor: 'rgba(255,255,255,0.3)', segBorderColor: 'rgba(255,255,255,0.5)' });
-    }
+    const colors = seg ? getSegColors(seg) : { segActiveBgColor: 'rgba(255,255,255,0.12)', segBorderColor: 'rgba(255,255,255,0.45)' };
 
     return (
-      <div
-        style={{ ...segButtonStyle, height: 10, padding: 4, margin: '0 5px' }}
-        role="button"
+      <button
+        type="button"
         title={`${direction > 0 ? t('Select next segment') : t('Select previous segment')} (${newIndex + 1})`}
+        aria-label={`${direction > 0 ? t('Select next segment') : t('Select previous segment')} (${newIndex + 1})`}
         onClick={() => seg && setCurrentSegIndex(newIndex)}
+        style={{
+          width: 22,
+          height: 22,
+          margin: '0 2px',
+          padding: 0,
+          flexShrink: 0,
+          borderRadius: 7,
+          border: `1.5px solid ${colors.segBorderColor}`,
+          background: colors.segActiveBgColor,
+          color: '#fff',
+          fontSize: 11,
+          fontWeight: 700,
+          lineHeight: 1,
+          cursor: 'pointer',
+          opacity: seg ? 1 : 0.5,
+          fontFamily: 'inherit',
+        }}
       >
         {newIndex + 1}
-      </div>
+      </button>
     );
   }
 
@@ -55,10 +131,6 @@ const TimelineControls = memo(({
     const setCutTimeManual = isStart ? setCutStartTimeManual : setCutEndTimeManual;
 
     const isCutTimeManualSet = () => cutTimeManual !== undefined;
-
-    const cutTimeInputStyle = {
-      background: 'white', borderRadius: 5, color: 'rgba(0, 0, 0, 0.7)', fontSize: 13, textAlign: 'center', padding: '1px 5px', marginTop: 0, marginBottom: 0, marginLeft: isStart ? 0 : 5, marginRight: isStart ? 5 : 0, border: 'none', boxSizing: 'border-box', fontFamily: 'inherit', width: 90, outline: 'none',
-    };
 
     function parseAndSetCutTime(text) {
       // Not a valid duration? Only set manual
@@ -75,6 +147,9 @@ const TimelineControls = memo(({
         setCutTime(type, timeWithoutOffset);
         seekAbs(timeWithoutOffset);
       } catch (err) {
+        // Keep the invalid text visible (error color) and tell the user why it was rejected
+        setCutTimeManual(text);
+        errorToast(err.message);
         console.error('Cannot set cut time', err);
       }
     }
@@ -102,7 +177,15 @@ const TimelineControls = memo(({
 
     return (
       <input
-        style={{ ...cutTimeInputStyle, color: isCutTimeManualSet() ? '#dc1d1d' : undefined }}
+        className="md-input"
+        style={{
+          width: inputWidth,
+          fontSize: inputFont,
+          marginLeft: isStart ? 0 : 4,
+          marginRight: isStart ? 4 : 0,
+          flexShrink: 0,
+          color: isCutTimeManualSet() ? theme.error : undefined,
+        }}
         type="text"
         title={isStart ? t('Manually input cut start point') : t('Manually input cut end point')}
         onChange={e => handleCutTimeInput(e.target.value)}
@@ -114,123 +197,198 @@ const TimelineControls = memo(({
     );
   }
 
-  const PlayPause = playing ? FaPause : FaPlay;
+  const PlayPauseIcon = playing ? Pause : Play;
 
-  const leftRightWidth = 100;
-  const toolbarHeight = 24;
+  const renderSkipPrevious = () => (
+    <IconButton
+      icon={SkipPrevious}
+      size={smallIconSize}
+      onClick={() => seekAbs(0)}
+      title={t('Jump to start of video')}
+    />
+  );
+  const renderJumpCutStart = () => (
+    <IconButton
+      icon={ChevronLeft}
+      size={smallIconSize}
+      onClick={jumpCutStart}
+      title={t('Jump to cut start')}
+      style={{ marginLeft: 2 }}
+    />
+  );
+  const renderJumpCutEnd = () => (
+    <IconButton
+      icon={ChevronRight}
+      size={smallIconSize}
+      onClick={jumpCutEnd}
+      title={t('Jump to cut end')}
+      style={{ marginLeft: 2 }}
+    />
+  );
+  const renderSkipNext = () => (
+    <IconButton
+      icon={SkipNext}
+      size={smallIconSize}
+      onClick={() => seekAbs(duration)}
+      title={t('Jump to end of video')}
+    />
+  );
+
+  // The jump cluster (upstream: advanced mode only) is rendered either inline in
+  // the single transport row or as its own row when the bar is too narrow.
+  const inlineJumps = advanced && !twoRows;
 
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', height: toolbarHeight }}>
-      <div style={{ display: 'flex', alignItems: 'center', flexBasis: leftRightWidth }}>
-        {hasAudio && !simpleMode && (
-          <GiSoundWaves
-            size={24}
-            style={{ padding: '0 5px', color: timelineMode === 'waveform' ? primaryTextColor : undefined }}
-            role="button"
-            title={t('Show waveform')}
-            onClick={() => setTimelineMode('waveform')}
+    <div
+      ref={rowRef}
+      className="no-user-select md-controls"
+      style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', boxSizing: 'border-box' }}
+    >
+      {twoRows && (
+        <div
+          className="md-controls-jump-row"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            height: JUMP_ROW_HEIGHT,
+            padding: '0 8px',
+            boxSizing: 'border-box',
+            overflow: 'hidden',
+          }}
+        >
+          {renderSkipPrevious()}
+          {renderJumpCutpointButton(-1)}
+          {renderJumpCutStart()}
+          <div style={{ width: 8 }} />
+          {renderJumpCutEnd()}
+          {renderJumpCutpointButton(1)}
+          {renderSkipNext()}
+        </div>
+      )}
+
+      <div
+        className="md-controls-row"
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          height: TRANSPORT_ROW_HEIGHT,
+          padding: '0 8px',
+          boxSizing: 'border-box',
+          overflowX: dense ? 'auto' : 'hidden',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+          {hasAudio && advanced && (
+            <IconButton
+              icon={GraphicEq}
+              size={smallIconSize}
+              small
+              active={timelineMode === 'waveform'}
+              onClick={() => setTimelineMode('waveform')}
+              title={t('Show waveform')}
+              style={smallBtnStyle}
+            />
+          )}
+          {hasVideo && advanced && (
+            <>
+              <IconButton
+                icon={ViewCarousel}
+                size={smallIconSize}
+                small
+                active={timelineMode === 'thumbnails'}
+                onClick={() => setTimelineMode('thumbnails')}
+                title={t('Show thumbnails')}
+                style={smallBtnStyle}
+              />
+              <IconButton
+                icon={Key}
+                size={smallIconSize}
+                small
+                active={keyframesEnabled}
+                onClick={toggleKeyframesEnabled}
+                title={t('Show keyframes')}
+                style={smallBtnStyle}
+              />
+            </>
+          )}
+        </div>
+
+        <div style={{ flexGrow: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0 }}>
+          {inlineJumps && renderSkipPrevious()}
+
+          {inlineJumps && renderJumpCutpointButton(-1)}
+
+          {inlineJumps && renderJumpCutStart()}
+
+          <SetCutpointButton currentCutSeg={currentCutSeg} side="start" Icon={CutStart} onClick={setCutStart} title={t('Set cut start to current position')} style={{ marginRight: cutGap }} />
+
+          {renderCutTimeInput('start')}
+
+          <IconButton
+            icon={Key}
+            size={smallIconSize}
+            small
+            onClick={() => seekClosestKeyframe(-1)}
+            title={t('Seek previous keyframe')}
+            style={{ marginLeft: 2, transform: 'scaleX(-1)', ...smallBtnStyle }}
           />
-        )}
-        {hasVideo && !simpleMode && (
-          <>
-            <FaImages
-              size={20}
-              style={{ padding: '0 5px', color: timelineMode === 'thumbnails' ? primaryTextColor : undefined }}
-              role="button"
-              title={t('Show thumbnails')}
-              onClick={() => setTimelineMode('thumbnails')}
-            />
 
-            <FaKey
-              size={16}
-              style={{ padding: '0 5px', color: keyframesEnabled ? primaryTextColor : undefined }}
-              role="button"
-              title={t('Show keyframes')}
-              onClick={toggleKeyframesEnabled}
+          {advanced && (
+            <IconButton
+              icon={ArrowLeft}
+              size={smallIconSize}
+              small
+              onClick={frameBackPress.onClick}
+              onPointerDown={frameBackPress.onPointerDown}
+              title={`${t('One frame back')} · ${t('Hold to repeat')}`}
+              style={smallBtnStyle}
             />
-          </>
-        )}
+          )}
+
+          <IconButton
+            icon={PlayPauseIcon}
+            size={20}
+            filled
+            large
+            onClick={togglePlay}
+            title={playing ? t('Pause') : t('Play/Pause')}
+            style={{ width: 36, height: 36, margin: dense ? '0 2px' : '0 4px', flexShrink: 0 }}
+          />
+
+          {advanced && (
+            <IconButton
+              icon={ArrowRight}
+              size={smallIconSize}
+              small
+              onClick={frameForwardPress.onClick}
+              onPointerDown={frameForwardPress.onPointerDown}
+              title={`${t('One frame forward')} · ${t('Hold to repeat')}`}
+              style={smallBtnStyle}
+            />
+          )}
+
+          <IconButton
+            icon={Key}
+            size={smallIconSize}
+            small
+            onClick={() => seekClosestKeyframe(1)}
+            title={t('Seek next keyframe')}
+            style={{ marginRight: 2, ...smallBtnStyle }}
+          />
+
+          {renderCutTimeInput('end')}
+
+          <SetCutpointButton currentCutSeg={currentCutSeg} side="end" Icon={CutEnd} onClick={setCutEnd} title={t('Set cut end to current position')} style={{ marginLeft: cutGap }} />
+
+          {inlineJumps && renderJumpCutEnd()}
+
+          {inlineJumps && renderJumpCutpointButton(1)}
+
+          {inlineJumps && renderSkipNext()}
+        </div>
       </div>
-
-      <div style={{ flexGrow: 1 }} />
-
-      {!simpleMode && (
-        <FaStepBackward
-          size={16}
-          title={t('Jump to start of video')}
-          role="button"
-          onClick={() => seekAbs(0)}
-        />
-      )}
-
-      {!simpleMode && renderJumpCutpointButton(-1)}
-
-      {!simpleMode && <SetCutpointButton currentCutSeg={currentCutSeg} side="start" Icon={FaStepBackward} onClick={jumpCutStart} title={t('Jump to cut start')} style={{ marginRight: 5 }} />}
-      <SetCutpointButton currentCutSeg={currentCutSeg} side="start" Icon={FaHandPointLeft} onClick={setCutStart} title={t('Set cut start to current position')} style={{ marginRight: 5 }} />
-
-      {!simpleMode && renderCutTimeInput('start')}
-
-      <IoMdKey
-        size={20}
-        role="button"
-        title={t('Seek previous keyframe')}
-        style={{ marginRight: 5, transform: 'matrix(-1, 0, 0, 1, 0, 0)' }}
-        onClick={() => seekClosestKeyframe(-1)}
-      />
-
-      {!simpleMode && (
-        <FaCaretLeft
-          style={{ marginLeft: -5 }}
-          size={20}
-          role="button"
-          title={t('One frame back')}
-          onClick={() => shortStep(-1)}
-        />
-      )}
-
-      <PlayPause
-        size={16}
-        role="button"
-        onClick={togglePlay}
-      />
-
-      {!simpleMode && (
-        <FaCaretRight
-          style={{ marginRight: -5, marginLeft: -2 }}
-          size={20}
-          role="button"
-          title={t('One frame forward')}
-          onClick={() => shortStep(1)}
-        />
-      )}
-
-      <IoMdKey
-        style={{ marginLeft: 5 }}
-        size={20}
-        role="button"
-        title={t('Seek next keyframe')}
-        onClick={() => seekClosestKeyframe(1)}
-      />
-
-      {!simpleMode && renderCutTimeInput('end')}
-
-      <SetCutpointButton currentCutSeg={currentCutSeg} side="end" Icon={FaHandPointRight} onClick={setCutEnd} title={t('Set cut end to current position')} style={{ marginLeft: 5 }} />
-      {!simpleMode && <SetCutpointButton currentCutSeg={currentCutSeg} side="end" Icon={FaStepForward} onClick={jumpCutEnd} title={t('Jump to cut end')} style={{ marginLeft: 5 }} />}
-
-      {!simpleMode && renderJumpCutpointButton(1)}
-
-      {!simpleMode && (
-        <FaStepForward
-          size={16}
-          title={t('Jump to end of video')}
-          role="button"
-          onClick={() => seekAbs(duration)}
-        />
-      )}
-
-      <div style={{ flexGrow: 1 }} />
-
-      <div style={{ flexBasis: leftRightWidth }} />
     </div>
   );
 });

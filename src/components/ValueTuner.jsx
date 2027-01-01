@@ -1,6 +1,8 @@
 import React, { memo } from 'react';
-import { Button } from 'evergreen-ui';
 import { useTranslation } from 'react-i18next';
+
+import { Button } from './ui';
+import { theme, elevation, type } from '../theme';
 
 const ValueTuner = memo(({ style, title, value, setValue, onFinished, resolution = 1000, min = 0, max = 1, resetToDefault }) => {
   const { t } = useTranslation();
@@ -11,16 +13,40 @@ const ValueTuner = memo(({ style, title, value, setValue, onFinished, resolution
   }
 
   return (
-    <div style={{ background: 'white', color: 'black', padding: 10, margin: 10, borderRadius: 10, width: '100%', maxWidth: 500, position: 'fixed', left: 0, zIndex: 10, ...style }}>
-      <div style={{ display: 'flex', alignItems: 'center' }}>
+    <div
+      style={{
+        background: theme.surfaceContainerHigh,
+        color: theme.onSurface,
+        padding: '16px 20px 12px 20px',
+        borderRadius: 16,
+        width: '100%',
+        maxWidth: 480,
+        position: 'fixed',
+        left: 0,
+        boxShadow: elevation[3],
+        border: `1px solid ${theme.outlineVariant}`,
+        zIndex: 10,
+        boxSizing: 'border-box',
+        ...style,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', ...type.titleSmall }}>
         <div>{title}</div>
-        <div style={{ marginLeft: 10, fontWeight: 'bold' }}>{value.toFixed(2)}</div>
+        <div style={{ marginLeft: 10, fontWeight: 500, color: theme.primary, fontVariantNumeric: 'tabular-nums' }}>{value.toFixed(2)}</div>
         <div style={{ flexGrow: 1 }} />
-        <Button height={20} onClick={resetToDefault}>{t('Default')}</Button>
-        <Button height={20} intent="success" onClick={onFinished}>{t('Done')}</Button>
+        <Button variant="text" onClick={resetToDefault} size="sm">{t('Default')}</Button>
+        <Button variant="filled" onClick={onFinished} size="sm" style={{ marginLeft: 6 }}>{t('Done')}</Button>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center' }}>
-        <input style={{ flexGrow: 1 }} type="range" min="0" max="1000" step="1" value={((value - min) / (max - min)) * resolution} onChange={onChange} />
+      <div style={{ display: 'flex', alignItems: 'center', marginTop: 4 }}>
+        <input
+          className="md-range"
+          type="range"
+          min="0"
+          max="1000"
+          step="1"
+          value={((value - min) / (max - min)) * resolution}
+          onChange={onChange}
+        />
       </div>
     </div>
   );

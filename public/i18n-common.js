@@ -9,22 +9,25 @@ const getLangPath = (subPath) => (isDev ? join('public', subPath) : join(app.get
 
 // Weblate hardcodes different lang codes than electron
 // https://www.electronjs.org/docs/api/locales
+// Match case-insensitively: i18next may hand us "zh-CN", "zh-cn" or "zh_Hans".
 const mapLang = (lng) => ({
   nb: 'nb_NO',
   no: 'nb_NO',
   nn: 'nb_NO',
   zh: 'zh_Hans',
-  'zh-CN': 'zh_Hans',
-  'zh-TW': 'zh_Hans',
+  'zh-cn': 'zh_Hans',
+  'zh-hans': 'zh_Hans',
+  'zh-tw': 'zh_Hans',
+  'zh-hant': 'zh_Hans',
   fr: 'fr',
-  'fr-CA': 'fr',
-  'fr-CH': 'fr',
-  'fr-FR': 'fr',
+  'fr-ca': 'fr',
+  'fr-ch': 'fr',
+  'fr-fr': 'fr',
   it: 'it',
-  'it-CH': 'it',
-  'it-IT': 'it',
-  'ru-RU': 'ru',
-}[lng] || lng);
+  'it-ch': 'it',
+  'it-it': 'it',
+  'ru-ru': 'ru',
+}[String(lng || '').toLowerCase()] || lng);
 
 const fallbackLng = 'en';
 

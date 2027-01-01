@@ -8,7 +8,7 @@ import TimelineSeg from './TimelineSeg';
 import BetweenSegments from './BetweenSegments';
 
 
-import { timelineBackground } from './colors';
+import { theme, timelineBackground } from './colors';
 
 import { getSegColors } from './util/colors';
 
@@ -120,7 +120,7 @@ const Timeline = memo(({
     }
   }, [timeOfInterestPosPixels, scrollLeftMotion]);
 
-  const currentTimeWidth = 1;
+  const currentTimeWidth = 2;
 
   // Keep cursor in middle while zooming
   useEffect(() => {
@@ -151,16 +151,6 @@ const Timeline = memo(({
     onZoomWindowStartTimeChange(calcZoomWindowStartTime());
   }, [calcZoomWindowStartTime, onZoomWindowStartTimeChange]);
 
-  // Keep cursor in middle while scrolling
-  /* const onTimelineScroll = useCallback((e) => {
-    onZoomWindowStartTimeChange(zoomWindowStartTime);
-
-    if (!zoomed || timelineScrollerSkipEventRef.current) return;
-
-    seekAbs((((e.target.scrollLeft + (timelineScrollerRef.current.offsetWidth * 0.5))
-      / (timelineScrollerRef.current.offsetWidth * zoom)) * duration));
-  }, [duration, seekAbs, zoomed, zoom, zoomWindowStartTime, onZoomWindowStartTimeChange]); */
-
   const getMouseTimelinePos = useCallback((e) => {
     const target = timelineWrapperRef.current;
     const rect = target.getBoundingClientRect();
@@ -188,9 +178,9 @@ const Timeline = memo(({
       onMouseOut={onMouseOut}
       options={hammerOptions}
     >
-      <div style={{ position: 'relative' }}>
+      <div style={{ position: 'relative', padding: '4px 8px 0 8px' }}>
         <div
-          style={{ overflowX: 'scroll' }}
+          style={{ overflowX: 'scroll', borderRadius: 8, background: timelineBackground }}
           className="hide-scrollbar"
           onWheel={onWheel}
           onScroll={onTimelineScroll}
@@ -214,7 +204,7 @@ const Timeline = memo(({
                 const nextThumbTime = nextThumbnail ? nextThumbnail.time : durationSafe;
                 const maxWidthPercent = ((nextThumbTime - thumbnail.time) / durationSafe) * 100 * 0.9;
                 return (
-                  <img key={thumbnail.url} src={thumbnail.url} alt="" style={{ position: 'absolute', left: `${leftPercent}%`, height: timelineHeight * 1.5, zIndex: 1, maxWidth: `${maxWidthPercent}%`, objectFit: 'cover', border: '1px solid rgba(255, 255, 255, 0.5)', borderBottomRightRadius: 15, borderTopLeftRadius: 15, borderTopRightRadius: 15, pointerEvents: 'none' }} />
+                  <img key={thumbnail.url} src={thumbnail.url} alt="" style={{ position: 'absolute', left: `${leftPercent}%`, height: timelineHeight * 1.5, zIndex: 1, maxWidth: `${maxWidthPercent}%`, objectFit: 'cover', border: '1px solid rgba(255, 255, 255, 0.25)', borderRadius: 6, pointerEvents: 'none' }} />
                 );
               })}
             </div>
@@ -224,8 +214,9 @@ const Timeline = memo(({
             style={{ height: timelineHeight, width: `${zoom * 100}%`, position: 'relative', backgroundColor: timelineBackground }}
             ref={timelineWrapperRef}
           >
-            {currentTimePercent !== undefined && <motion.div transition={{ type: 'spring', damping: 70, stiffness: 800 }} animate={{ left: currentTimePercent }} style={{ position: 'absolute', bottom: 0, top: 0, zIndex: 3, backgroundColor: 'rgba(255,255,255,0.6)', width: currentTimeWidth, pointerEvents: 'none' }} />}
-            {commandedTimePercent !== undefined && <div style={{ left: commandedTimePercent, position: 'absolute', bottom: 0, top: 0, zIndex: 4, backgroundColor: 'white', width: currentTimeWidth, pointerEvents: 'none' }} />}
+            {shouldShowKeyframes && !areKeyframesTooClose && keyframes.map((f) => (
+              <div key={f.time} style={{ position: 'absolute', top: 0, bottom: 0, left: `${(f.time / durationSafe) * 100}%`, marginLeft: -0.5, width: 1, background: 'rgba(255,255,255,0.22)', pointerEvents: 'none' }} />
+            ))}
 
             {apparentCutSegments.map((seg, i) => {
               const { segBgColor, segActiveBgColor, segBorderColor } = getSegColors(seg);
@@ -261,20 +252,39 @@ const Timeline = memo(({
               />
             ))}
 
-            {shouldShowKeyframes && !areKeyframesTooClose && keyframes.map((f) => (
-              <div key={f.time} style={{ position: 'absolute', top: 0, bottom: 0, left: `${(f.time / durationSafe) * 100}%`, marginLeft: -1, width: 1, background: 'rgba(0,0,0,0.4)', pointerEvents: 'none' }} />
-            ))}
+            {currentTimePercent !== undefined && (
+              <motion.div
+                transition={{ type: 'spring', damping: 70, stiffness: 800 }}
+                animate={{ left: currentTimePercent }}
+                style={{ position: 'absolute', bottom: 0, top: 0, zIndex: 3, backgroundColor: 'rgba(255,255,255,0.55)', width: currentTimeWidth, pointerEvents: 'none' }}
+              />
+            )}
+            {commandedTimePercent !== undefined && (
+              <div style={{ left: commandedTimePercent, position: 'absolute', bottom: 0, top: 0, zIndex: 4, marginLeft: -1, backgroundColor: '#fff', width: 2, borderRadius: 1, pointerEvents: 'none', boxShadow: '0 0 6px rgba(0,0,0,0.5)' }} />
+            )}
           </div>
         </div>
 
         {(waveformEnabled && !thumbnailsEnabled && !shouldShowWaveform) && (
-          <div style={{ position: 'absolute', display: 'flex', alignItems: 'center', justifyContent: 'center', height: timelineHeight, bottom: timelineHeight, left: 0, right: 0, color: 'rgba(255,255,255,0.6)' }}>
+          <div style={{ position: 'absolute', display: 'flex', alignItems: 'center', justifyContent: 'center', height: timelineHeight, bottom: timelineHeight, left: 0, right: 0, color: theme.onSurfaceVariant, fontSize: 12 }}>
             {t('Zoom in more to view waveform')}
           </div>
         )}
 
         <div style={{ position: 'absolute', height: timelineHeight, left: 0, right: 0, bottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', zIndex: 2 }}>
-          <div style={{ background: 'rgba(0,0,0,0.4)', borderRadius: 3, padding: '2px 4px', color: 'rgba(255, 255, 255, 0.8)' }}>
+          <div
+            style={{
+              background: 'rgba(13, 20, 24, 0.82)',
+              borderRadius: 8,
+              padding: '2px 8px',
+              color: theme.onSurface,
+              fontSize: 12,
+              fontWeight: 500,
+              fontVariantNumeric: 'tabular-nums',
+              letterSpacing: 0.3,
+              border: `1px solid ${theme.outlineVariant}`,
+            }}
+          >
             {formatTimecode(displayTime)}
           </div>
         </div>

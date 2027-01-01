@@ -1,7 +1,6 @@
 {
     "Export selection": "Seçimi dışarı aktar",
     "Export": "Dışarı aktar",
-    "Send problem report": "Sorun raporu gönder",
     "Include all streams?": "Tüm akışlar dahil edilsin mi?",
     "More than one file must be selected": "Birden fazla dosya seçilmelidir",
     "Zoom": "Yakınlaştır",
@@ -89,7 +88,6 @@
     "No segments to export": "Dışa aktarılacak segment yok",
     "No tracks selected for export": "Dışa aktarma için parça seçilmedi",
     "Start time must be before end time": "Başlangıç zamanı, bitiş zamanından önce olmalıdır",
-    "Report": "Rapor",
     "File has been permanently deleted": "Dosya kalıcı olarak silindi",
     "Are you sure you want to move the source file to trash?": "Kaynak dosyayı çöp kutusuna taşımayı istediğinize emin misiniz?",
     "Converting to supported format": "Desteklenen biçime dönüştürülüyor",

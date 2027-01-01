@@ -1,63 +1,1098 @@
+/* ==========================================================================
+   Material Design 3 (dark scheme) — global styles & primitives
+   Electron 9 / Chromium 83: no flex `gap`, no `:is()`, no `accent-color`.
+   Tokens mirror src/theme.js — keep both in sync.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  --md-primary: #7AD4F5;
+  --md-on-primary: #003545;
+  --md-primary-container: #004D63;
+  --md-on-primary-container: #BFE9FF;
+
+  --md-secondary: #B4CAD6;
+  --md-on-secondary: #1F333D;
+  --md-secondary-container: #354A54;
+  --md-on-secondary-container: #D0E6F2;
+
+  --md-tertiary: #C2C6E8;
+  --md-on-tertiary: #2B3049;
+  --md-tertiary-container: #424765;
+  --md-on-tertiary-container: #DEE0FF;
+
+  --md-success: #7EDC9E;
+  --md-on-success: #00391C;
+  --md-success-container: #005229;
+  --md-on-success-container: #9AF9B6;
+  --md-warning: #F5C26B;
+  --md-on-warning: #412D00;
+  --md-error: #FFB4AB;
+  --md-on-error: #690005;
+  --md-error-container: #93000A;
+  --md-on-error-container: #FFDAD6;
+
+  --md-surface: #0D1418;
+  --md-surface-dim: #0D1418;
+  --md-surface-bright: #333A3E;
+  --md-surface-container-lowest: #080F13;
+  --md-surface-container-low: #151C20;
+  --md-surface-container: #192024;
+  --md-surface-container-high: #232A2E;
+  --md-surface-container-highest: #2E3539;
+
+  --md-on-surface: #DEE3E7;
+  --md-surface-variant: #3F484D;
+  --md-on-surface-variant: #BEC8CE;
+  --md-outline: #889297;
+  --md-outline-variant: #3F484D;
+
+  --md-inverse-surface: #DEE3E7;
+  --md-inverse-on-surface: #2B3135;
+  --md-inverse-primary: #006684;
+
+  --md-scrim: rgba(0, 0, 0, 0.55);
+
+  --md-ease: cubic-bezier(0.2, 0, 0, 1);
+  --md-dur-short: 150ms;
+  --md-dur-medium: 250ms;
+
+  --md-font: Roboto, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
+}
+
 html {
-  font-family: 'Open Sans', sans-serif;
+  font-family: var(--md-font);
   font-size: 16px;
+  -webkit-font-smoothing: antialiased;
 }
 
 body {
   margin: 0;
   overflow: hidden;
-  color: white;
-  background: black;
+  color: var(--md-on-surface);
+  background: #000;
+  font-family: var(--md-font);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--md-font);
 }
 
 /* https://github.com/electron/electron/issues/2538 */
 .no-user-select :not(input):not(textarea),
 :not(input):not(textarea)::after,
 :not(input):not(textarea)::before {
-    -webkit-user-select: none;
-    user-select: none;
-    cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
 }
 
+/* --------------------------------------------------------------------------
+   Icon primitives
+   -------------------------------------------------------------------------- */
+.md-ico {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.md-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  line-height: 0;
+  vertical-align: middle;
+  color: inherit;
+}
+
+/* --------------------------------------------------------------------------
+   M3 icon button — 36px touch target with state layers
+   -------------------------------------------------------------------------- */
+.md-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--md-dur-short) var(--md-ease), color var(--md-dur-short) var(--md-ease), transform var(--md-dur-short) var(--md-ease);
+}
+.no-user-select .md-icon-btn { cursor: pointer; }
+.md-icon-btn:hover { background-color: rgba(222, 227, 231, 0.08); color: var(--md-on-surface); }
+.md-icon-btn:active { background-color: rgba(222, 227, 231, 0.14); }
+.md-icon-btn:focus { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.md-icon-btn.md-active {
+  color: var(--md-primary);
+  background-color: rgba(122, 212, 245, 0.14);
+}
+.md-icon-btn.md-active:hover { background-color: rgba(122, 212, 245, 0.2); }
+.md-icon-btn.md-tonal {
+  background-color: var(--md-surface-container-highest);
+  color: var(--md-on-surface);
+}
+.md-icon-btn.md-tonal:hover { background-color: #3A4247; }
+.md-icon-btn.md-filled {
+  background-color: var(--md-primary);
+  color: var(--md-on-primary);
+}
+.md-icon-btn.md-filled:hover { background-color: #96DEF9; }
+/* Destructive action (e.g. close file and clean up in the top-right corner):
+   red icon on a soft red disc + hairline ring so it reads as a danger control
+   against the neutral top bar; solid red fill on hover/active. */
+.md-icon-btn.md-danger {
+  background-color: rgba(255, 180, 171, 0.16);
+  color: var(--md-error);
+  box-shadow: inset 0 0 0 1px rgba(255, 180, 171, 0.45);
+}
+.md-icon-btn.md-danger:hover {
+  background-color: var(--md-error);
+  color: var(--md-on-error);
+  box-shadow: none;
+}
+.md-icon-btn.md-danger:active {
+  background-color: #FF9E94;
+  color: var(--md-on-error);
+}
+.md-icon-btn.md-danger:focus { outline-color: var(--md-error); }
+.md-icon-btn.md-sm { width: 28px; height: 28px; }
+.md-icon-btn.md-lg { width: 40px; height: 40px; }
+.md-icon-btn.md-disabled,
+.md-icon-btn:disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+.md-icon-btn.md-flat { border-radius: 8px; }
+
+/* --------------------------------------------------------------------------
+   M3 buttons — filled / tonal / outlined / text
+   -------------------------------------------------------------------------- */
+.md-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--md-primary);
+  font-family: var(--md-font);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--md-dur-short) var(--md-ease), box-shadow var(--md-dur-short) var(--md-ease), color var(--md-dur-short) var(--md-ease), opacity var(--md-dur-short) var(--md-ease);
+}
+.no-user-select .md-btn { cursor: pointer; }
+.md-btn__icon {
+  margin-right: 6px;
+  margin-left: -4px;
+  display: inline-flex;
+}
+.md-btn:focus { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.md-btn.md-filled { background-color: var(--md-primary); color: var(--md-on-primary); }
+.md-btn.md-filled:hover { background-color: #96DEF9; box-shadow: 0 1px 2px rgba(0,0,0,0.3), 0 1px 3px 1px rgba(0,0,0,0.15); }
+.md-btn.md-filled:active { background-color: #63C6EA; }
+.md-btn.md-tonal { background-color: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.md-btn.md-tonal:hover { background-color: #415863; }
+.md-btn.md-outlined { border: 1px solid var(--md-outline); color: var(--md-primary); }
+.md-btn.md-outlined:hover { background-color: rgba(122, 212, 245, 0.08); }
+.md-btn.md-text { padding: 0 10px; color: var(--md-primary); }
+.md-btn.md-text:hover { background-color: rgba(122, 212, 245, 0.08); }
+.md-btn.md-success { background-color: var(--md-success); color: var(--md-on-success); }
+.md-btn.md-success:hover { background-color: #97E8B3; }
+.md-btn.md-success-tonal { background-color: var(--md-success-container); color: var(--md-on-success-container); }
+.md-btn.md-success-tonal:hover { background-color: #016232; }
+.md-btn.md-error { background-color: var(--md-error-container); color: var(--md-on-error-container); }
+.md-btn.md-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+.md-btn.md-lg { height: 40px; padding: 0 20px; font-size: 14px; }
+.md-btn.md-disabled,
+.md-btn:disabled { opacity: 0.38; pointer-events: none; }
+
+/* --------------------------------------------------------------------------
+   M3 chips (filter / assist) — top bar toggles
+   -------------------------------------------------------------------------- */
+.md-chip {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font-family: var(--md-font);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--md-dur-short) var(--md-ease), color var(--md-dur-short) var(--md-ease), border-color var(--md-dur-short) var(--md-ease);
+}
+.no-user-select .md-chip { cursor: pointer; }
+.md-chip:hover { background-color: rgba(222, 227, 231, 0.08); color: var(--md-on-surface); }
+.md-chip:focus { outline: 2px solid var(--md-primary); outline-offset: -1px; }
+.md-chip .md-chip__icon { margin-right: 6px; display: inline-flex; color: inherit; }
+.md-chip .md-chip__icon--solo { margin-right: 0; }
+.md-chip.md-selected {
+  background-color: var(--md-secondary-container);
+  border-color: transparent;
+  color: var(--md-on-secondary-container);
+}
+.md-chip.md-selected:hover { background-color: #415863; }
+.md-chip.md-primary-selected {
+  background-color: rgba(122, 212, 245, 0.14);
+  border-color: rgba(122, 212, 245, 0.45);
+  color: var(--md-primary);
+}
+.md-chip.md-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+
+/* --------------------------------------------------------------------------
+   M3 select & text field
+   -------------------------------------------------------------------------- */
+.md-select {
+  height: 32px;
+  padding: 0 6px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--md-on-surface);
+  font-family: var(--md-font);
+  font-size: 12px;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+  transition: border-color var(--md-dur-short) var(--md-ease), background-color var(--md-dur-short) var(--md-ease);
+}
+.md-select:hover { background-color: rgba(222, 227, 231, 0.06); }
+.md-select:focus { border-color: var(--md-primary); }
+.md-select option { background: var(--md-surface-container-high); color: var(--md-on-surface); }
+
+.md-input {
+  height: 32px;
+  padding: 0 8px;
+  border: none;
+  border-bottom: 1px solid var(--md-outline);
+  border-radius: 8px 8px 0 0;
+  background-color: var(--md-surface-container-highest);
+  color: var(--md-on-surface);
+  font-family: var(--md-font);
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color var(--md-dur-short) var(--md-ease), background-color var(--md-dur-short) var(--md-ease);
+}
+.md-input:hover { background-color: #343C41; }
+.md-input:focus { border-bottom: 2px solid var(--md-primary); padding-bottom: 0; background-color: #343C41; }
+
+/* M3 slider */
+input[type='range'].md-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 32px;
+  background: transparent;
+  outline: none;
+  cursor: pointer;
+}
+input[type='range'].md-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--md-surface-variant);
+}
+input[type='range'].md-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--md-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+/* --------------------------------------------------------------------------
+   M3 segmented button & switch
+   -------------------------------------------------------------------------- */
+.md-segmented {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  border: 1px solid var(--md-outline);
+  border-radius: 999px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.md-seg {
+  height: 100%;
+  padding: 0 14px;
+  border: none;
+  border-right: 1px solid var(--md-outline-variant);
+  background: transparent;
+  color: var(--md-on-surface);
+  font-family: var(--md-font);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--md-dur-short) var(--md-ease), color var(--md-dur-short) var(--md-ease);
+}
+.no-user-select .md-seg { cursor: pointer; }
+.md-seg:last-child { border-right: none; }
+.md-seg:hover { background-color: rgba(222, 227, 231, 0.08); }
+.md-seg--selected { background-color: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.md-seg--selected:hover { background-color: #415863; }
+/* Compact variant (28px) — top bar language switch, design.md §5.4 */
+.md-segmented.md-segmented--sm { height: 28px; }
+.md-segmented--sm .md-seg { padding: 0 10px; font-size: 12px; }
+
+.md-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--md-outline);
+  border-radius: 999px;
+  background: var(--md-surface-container-highest);
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--md-dur-short) var(--md-ease), border-color var(--md-dur-short) var(--md-ease);
+}
+.no-user-select .md-switch { cursor: pointer; }
+.md-switch::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--md-outline);
+  transform: translateY(-50%);
+  transition: left var(--md-dur-short) var(--md-ease), width var(--md-dur-short) var(--md-ease), height var(--md-dur-short) var(--md-ease), background-color var(--md-dur-short) var(--md-ease);
+}
+.md-switch--on {
+  background: var(--md-primary);
+  border-color: var(--md-primary);
+}
+.md-switch--on::after {
+  left: 19px;
+  width: 18px;
+  height: 18px;
+  background: var(--md-on-primary);
+}
+
+/* --------------------------------------------------------------------------
+   M3 table
+   -------------------------------------------------------------------------- */
+.md-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.md-table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--md-outline-variant);
+  white-space: nowrap;
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+.md-table td {
+  padding: 5px 8px;
+  color: var(--md-on-surface);
+  border-bottom: 1px solid rgba(63, 72, 77, 0.45);
+}
+.md-table tbody tr:last-child td { border-bottom: none; }
+.md-table tbody tr:hover { background: rgba(222, 227, 231, 0.04); }
+
+/* --------------------------------------------------------------------------
+   M3 list item
+   -------------------------------------------------------------------------- */
+.md-list-item {
+  display: flex;
+  align-items: center;
+  padding: 8px 6px 8px 10px;
+  border-radius: 12px;
+  margin-bottom: 2px;
+  cursor: pointer;
+  transition: background-color var(--md-dur-short) var(--md-ease);
+}
+.no-user-select .md-list-item { cursor: pointer; }
+.md-list-item:hover { background-color: rgba(222, 227, 231, 0.06); }
+.md-list-item--active { background-color: var(--md-secondary-container); }
+.md-list-item--active:hover { background-color: #3E545F; }
+
+.md-spin { animation: md-spin 1.6s linear infinite; }
+@keyframes md-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* --------------------------------------------------------------------------
+   M3 dialog shell (see design.md §5.8)
+   The panel itself is flex column; header/footer are fixed, body scrolls.
+   -------------------------------------------------------------------------- */
+.md-dialog__header {
+  display: flex;
+  align-items: flex-start;
+  flex-shrink: 0;
+  padding: 20px 16px 8px 24px;
+  border-bottom: 1px solid var(--md-outline-variant);
+  box-sizing: border-box;
+}
+.md-dialog__header > div:first-child { min-width: 0; }
+
+.md-dialog__body {
+  flex-grow: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 24px 20px 24px;
+  box-sizing: border-box;
+  overscroll-behavior: contain;
+}
+/* Content dropped into a dialog body starts flush with the header divider
+   and ends flush with the bottom padding. */
+.md-dialog__body > :first-child { margin-top: 0; }
+.md-dialog__body > :last-child { margin-bottom: 0; }
+
+.md-dialog__footer {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 12px 18px 14px 22px;
+  border-top: 1px solid var(--md-outline-variant);
+  box-sizing: border-box;
+}
+
+/* Dialog section heading — uppercase, primary colored (design.md §2.2 labelSmall) */
+.md-section-label {
+  font-family: var(--md-font);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--md-primary);
+  margin: 20px 0 2px 0;
+}
+.md-section-label:first-child { margin-top: 4px; }
+
+/* Settings row: label + supporting text on the left, control on the right
+   (design.md §5.7) */
+.md-setting-row {
+  display: flex;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(63, 72, 77, 0.45);
+  box-sizing: border-box;
+}
+.md-setting-row:last-of-type { border-bottom: none; }
+.md-setting-row__label {
+  font-family: var(--md-font);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--md-on-surface);
+}
+.md-setting-row__desc {
+  font-family: var(--md-font);
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 400;
+  color: var(--md-on-surface-variant);
+  margin-top: 3px;
+  max-width: 420px;
+  white-space: normal;
+}
+.md-setting-row__control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  margin-left: 16px;
+  min-width: 168px;
+}
+
+/* Form row for option dialogs: fixed label column so every control starts on
+   the same vertical line (design.md §5.7) */
+.md-form-row {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 5px 0;
+  min-height: 34px;
+  box-sizing: border-box;
+}
+.md-form-row__label {
+  font-family: var(--md-font);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--md-on-surface-variant);
+  white-space: normal;
+}
+.md-form-row__control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  row-gap: 4px;
+}
+.md-form-row--full { display: block; }
+.md-form-row__extra {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Divider / scrollbar
+   -------------------------------------------------------------------------- */
+.md-divider { height: 1px; background: var(--md-outline-variant); opacity: 0.6; flex-shrink: 0; }
+.md-divider-v { width: 1px; background: var(--md-outline-variant); opacity: 0.45; flex-shrink: 0; align-self: stretch; margin: 6px 4px; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background-color: var(--md-outline-variant);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--md-outline); }
+
+.hide-scrollbar::-webkit-scrollbar { display: none; }
+
+/* --------------------------------------------------------------------------
+   Help sheet typography — aligned to the dialog type scale
+   h1 = 14/20/500 primary · h2 = 11/16/500 overline · body = 13/21
+   -------------------------------------------------------------------------- */
+.help-sheet { color: var(--md-on-surface); }
 .help-sheet h1 {
-  font-size: 1.2em;
-  margin-bottom: .5em;
-  margin-top: 1.3em;
-  text-transform: uppercase;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  margin: 24px 0 8px;
+  color: var(--md-primary);
 }
-
 .help-sheet h2 {
-  font-size: 1em;
-  margin-bottom: .5em;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.6px;
+  margin: 16px 0 2px;
   text-transform: uppercase;
+  color: var(--md-on-surface-variant);
 }
+.help-sheet p { font-size: 13px; line-height: 21px; color: var(--md-on-surface); margin: 0 0 8px; max-width: 640px; }
+.help-sheet p:last-child { margin-bottom: 0; }
+.help-sheet b { font-weight: 500; color: var(--md-on-surface); }
+.help-sheet ol { font-size: 13px; line-height: 21px; padding-left: 20px; margin: 0 0 8px; max-width: 640px; }
+.help-sheet li { margin: 2px 0; }
+.help-sheet > div { line-height: 26px; font-size: 13px; }
+.help-sheet__log { max-height: 200px; overflow-y: auto; margin-top: 4px; padding-right: 4px; }
+.help-sheet__cmd {
+  display: flex;
+  align-items: flex-start;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--md-surface-container-lowest);
+  border: 1px solid rgba(63, 72, 77, 0.6);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--md-on-surface-variant);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.help-sheet__cmd > :first-child { flex-shrink: 0; margin-right: 4px; }
 
 kbd {
-    display: inline-block;
-    padding: 3px 5px;
-    font-size: 11px;
-    line-height: 10px;
-    color: #555;
-    vertical-align: middle;
-    background-color: #fdfdfd;
-    border: solid 1px #ccc;
-    border-bottom-color: #bbb;
-    border-radius: 3px;
-    box-shadow: inset 0 -1px 0 #bbb;
+  display: inline-block;
+  min-width: 16px;
+  /* Keep a minimum gap to neighbouring text: CJK translations put the key
+     right against the sentence with no space, which reads as an overlap. */
+  margin: 0 4px;
+  padding: 2px 6px;
+  font-family: var(--md-font);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  text-align: center;
+  color: var(--md-on-surface-variant);
+  vertical-align: middle;
+  background-color: var(--md-surface-container-highest);
+  border: 1px solid var(--md-outline-variant);
+  border-bottom-width: 2px;
+  border-radius: 5px;
 }
 
-.dragging-helper-class {
-  color: rgba(0,0,0,0.5);
-}
+.dragging-helper-class { color: rgba(0, 0, 0, 0.5); }
 
-.hide-scrollbar::-webkit-scrollbar {
-  display: none;
+/* --------------------------------------------------------------------------
+   Dialogs — unified M3 dialog surface
+   Every modal (Sheet + SweetAlert2) shares the same typography and controls:
+   title 20/26/500 · body 13/20 · secondary 12/17 · pill buttons 36 high / 13px
+   · inputs 40 high / 13px. !important is required because SweetAlert2 injects
+   its own stylesheet after main.css.
+   -------------------------------------------------------------------------- */
+.swal2-container { font-family: var(--md-font) !important; }
+.swal2-popup {
+  background: var(--md-surface-container-high) !important;
+  color: var(--md-on-surface) !important;
+  border-radius: 28px !important;
+  font-family: var(--md-font) !important;
+  line-height: 20px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.30), 0 4px 8px 3px rgba(0, 0, 0, 0.25) !important;
+  padding: 24px 24px 20px !important;
 }
+.swal2-header { padding: 0 !important; }
+.swal2-title {
+  color: var(--md-on-surface) !important;
+  font-size: 20px !important;
+  line-height: 26px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.swal2-content {
+  color: var(--md-on-surface-variant) !important;
+  font-size: 13px !important;
+  line-height: 20px !important;
+  font-weight: 400 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  text-align: center;
+}
+.swal2-popup:not(.swal2-toast) .swal2-html-container {
+  color: var(--md-on-surface-variant) !important;
+  font-size: 13px !important;
+  line-height: 20px !important;
+  margin: 8px 0 0 !important;
+  padding: 0 !important;
+  text-align: center;
+}
+.swal2-popup:not(.swal2-toast) .swal2-html-container p { margin: 0 0 10px; }
+.swal2-popup:not(.swal2-toast) .swal2-html-container p:last-child { margin-bottom: 0; }
+.swal2-popup:not(.swal2-toast) .swal2-html-container ol { margin: 8px 0 0; padding-left: 20px; }
+.swal2-popup:not(.swal2-toast) .swal2-html-container li { margin: 4px 0; line-height: 20px; }
+.swal2-popup:not(.swal2-toast) .swal2-html-container b,
+.swal2-popup:not(.swal2-toast) .swal2-html-container strong { color: var(--md-on-surface); font-weight: 500; }
 
+/* Dialog icons: SweetAlert2 draws its icons with borders + absolutely
+   positioned pseudo-elements whose offsets (top: 2.3125em, left: 1.0625em…)
+   are hard-coded for the default 80px/0.25em-border icon. Resizing the icon
+   breaks that geometry — that was the "misaligned check / cross" bug. We hide
+   the CSS-drawn mark entirely and paint a Material Symbols Rounded glyph
+   (same 24×24 paths as src/components/Icons.jsx) via mask, so color comes
+   from theme tokens and the icon scales losslessly. */
+.swal2-icon {
+  box-sizing: border-box !important;
+  border: none !important;
+  background: transparent !important;
+  width: 48px !important;
+  height: 48px !important;
+  min-width: 48px !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  padding: 0 !important;
+  margin: 2px auto 18px !important;
+}
+.swal2-icon > * { display: none !important; }
+.swal2-icon::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: var(--swal-icon);
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  -webkit-mask-size: contain;
+  mask-image: var(--swal-icon);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+}
+.swal2-icon.swal2-success {
+  --swal-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M8 12.4l2.8 2.8 5.2-5.8'/%3E%3C/svg%3E");
+}
+.swal2-icon.swal2-success::before { background-color: var(--md-success); }
+.swal2-icon.swal2-error {
+  --swal-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5V13'/%3E%3Cpath d='M12 16.5h.01' stroke-width='2.4'/%3E%3C/svg%3E");
+}
+.swal2-icon.swal2-error::before { background-color: var(--md-error); }
+.swal2-icon.swal2-warning {
+  --swal-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 4.9L2.8 17.8a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4.9a2 2 0 0 0-3.4 0z'/%3E%3Cpath d='M12 9.5v4.5'/%3E%3Cpath d='M12 17.2h.01' stroke-width='2.4'/%3E%3C/svg%3E");
+}
+.swal2-icon.swal2-warning::before { background-color: var(--md-warning); }
+.swal2-icon.swal2-info {
+  --swal-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5.5'/%3E%3Cpath d='M12 7.5h.01' stroke-width='2.4'/%3E%3C/svg%3E");
+}
+.swal2-icon.swal2-info::before { background-color: var(--md-primary); }
+.swal2-icon.swal2-question {
+  --swal-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.6 9.4a2.5 2.5 0 1 1 3.5 2.3c-.7.34-1.1.87-1.1 1.6v.5'/%3E%3Cpath d='M12 17h.01' stroke-width='2.4'/%3E%3C/svg%3E");
+}
+.swal2-icon.swal2-question::before { background-color: var(--md-primary); }
+
+/* Close button → 32px round icon button, same as Sheet's header close */
+.swal2-popup:not(.swal2-toast) .swal2-close {
+  top: 14px !important;
+  right: 14px !important;
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  color: var(--md-on-surface-variant) !important;
+  font-family: var(--md-font) !important;
+  font-size: 20px !important;
+  font-weight: 400 !important;
+  line-height: 30px !important;
+  transition: background-color var(--md-dur-short) var(--md-ease), color var(--md-dur-short) var(--md-ease) !important;
+}
+.swal2-popup:not(.swal2-toast) .swal2-close:hover { background-color: rgba(222, 227, 231, 0.08) !important; color: var(--md-on-surface) !important; }
+.swal2-popup:not(.swal2-toast) .swal2-close:focus { box-shadow: 0 0 0 2px var(--md-primary) !important; outline: none !important; }
+
+/* Text inputs / textarea / select — 40px high, 13px text, 10px radius */
+.swal2-popup:not(.swal2-toast) .swal2-input,
+.swal2-popup:not(.swal2-toast) .swal2-textarea,
+.swal2-popup:not(.swal2-toast) .swal2-select {
+  background-color: var(--md-surface-container-highest) !important;
+  color: var(--md-on-surface) !important;
+  border: 1px solid var(--md-outline-variant) !important;
+  border-radius: 10px !important;
+  font-family: var(--md-font) !important;
+  font-size: 13px !important;
+  line-height: 20px !important;
+  box-shadow: none !important;
+  transition: border-color var(--md-dur-short) var(--md-ease), background-color var(--md-dur-short) var(--md-ease) !important;
+}
+.swal2-popup:not(.swal2-toast) .swal2-input,
+.swal2-popup:not(.swal2-toast) .swal2-textarea {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  margin: 14px auto 0 !important;
+}
+.swal2-popup:not(.swal2-toast) .swal2-input { height: 40px !important; padding: 0 12px !important; }
+/* SweetAlert caps number inputs at 10em and Chromium paints a white native
+   stepper inside dark inputs — match the other inputs instead. */
+.swal2-popup:not(.swal2-toast) .swal2-input[type="number"] { max-width: none !important; }
+.swal2-popup:not(.swal2-toast) .swal2-input[type="number"]::-webkit-inner-spin-button,
+.swal2-popup:not(.swal2-toast) .swal2-input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none !important; margin: 0 !important; }
+.swal2-popup:not(.swal2-toast) .swal2-textarea { height: 120px !important; padding: 9px 12px !important; resize: vertical; }
+.swal2-popup:not(.swal2-toast) .swal2-select {
+  min-width: 180px !important;
+  height: 40px !important;
+  margin: 14px auto 0 !important;
+  padding: 0 8px !important;
+}
+.swal2-popup:not(.swal2-toast) .swal2-input:hover,
+.swal2-popup:not(.swal2-toast) .swal2-textarea:hover,
+.swal2-popup:not(.swal2-toast) .swal2-select:hover { background-color: #343C41 !important; }
+.swal2-popup:not(.swal2-toast) .swal2-input:focus,
+.swal2-popup:not(.swal2-toast) .swal2-textarea:focus,
+.swal2-popup:not(.swal2-toast) .swal2-select:focus {
+  border-color: var(--md-primary) !important;
+  box-shadow: 0 0 0 1px var(--md-primary) !important;
+  outline: none !important;
+}
+.swal2-popup:not(.swal2-toast) .swal2-input.swal2-inputerror,
+.swal2-popup:not(.swal2-toast) .swal2-textarea.swal2-inputerror {
+  border-color: var(--md-error) !important;
+  box-shadow: none !important;
+}
+.swal2-popup:not(.swal2-toast) .swal2-input::placeholder,
+.swal2-popup:not(.swal2-toast) .swal2-textarea::placeholder { color: var(--md-outline) !important; opacity: 1 !important; }
+
+/* Radio / checkbox — app-styled controls (SweetAlert ships a white box +
+   native blue radio which clashes with the dark theme) */
+/* NOTE: never force `display` here — SweetAlert hides unused controls
+   (radio/checkbox/deny button) with an inline display:none. */
+.swal2-popup:not(.swal2-toast) .swal2-radio,
+.swal2-popup:not(.swal2-toast) .swal2-checkbox {
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 14px auto 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  color: var(--md-on-surface) !important;
+}
+.swal2-popup:not(.swal2-toast) .swal2-radio label,
+.swal2-popup:not(.swal2-toast) .swal2-checkbox label {
+  display: inline-flex;
+  align-items: center;
+  margin: 4px 10px !important;
+  font-size: 13px !important;
+  line-height: 20px !important;
+  color: var(--md-on-surface) !important;
+  cursor: pointer;
+}
+.swal2-popup:not(.swal2-toast) .swal2-radio input,
+.swal2-popup:not(.swal2-toast) .swal2-checkbox input {
+  -webkit-appearance: none;
+  appearance: none;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0 8px 0 0 !important;
+  border: 2px solid var(--md-on-surface-variant);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color var(--md-dur-short) var(--md-ease), background-color var(--md-dur-short) var(--md-ease) !important;
+}
+.swal2-popup:not(.swal2-toast) .swal2-checkbox input { border-radius: 4px; }
+.swal2-popup:not(.swal2-toast) .swal2-radio input:hover,
+.swal2-popup:not(.swal2-toast) .swal2-checkbox input:hover { border-color: var(--md-primary); }
+.swal2-popup:not(.swal2-toast) .swal2-radio input:checked {
+  border-color: var(--md-primary);
+  background: radial-gradient(circle at center, var(--md-primary) 0, var(--md-primary) 4px, transparent 4.5px);
+}
+.swal2-popup:not(.swal2-toast) .swal2-checkbox input:checked {
+  border-color: var(--md-primary);
+  background: var(--md-primary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23003545' d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
+}
+.swal2-popup:not(.swal2-toast) .swal2-radio input:focus,
+.swal2-popup:not(.swal2-toast) .swal2-checkbox input:focus { box-shadow: 0 0 0 4px rgba(122, 212, 245, 0.22); }
 .swal2-losslesscut-radio {
-  font-size: 0.8em;
-  flex-direction: column;
-  /* !important is important: https://github.com/mifi/lossless-cut/issues/541#issuecomment-750003650 */
+  flex-direction: column !important;
   align-items: flex-start !important;
   text-align: left;
 }
+.swal2-losslesscut-radio label {
+  display: flex;
+  align-items: flex-start;
+  margin: 3px 0 !important;
+  text-align: left;
+  line-height: 19px !important;
+}
+.swal2-losslesscut-radio input { margin: 1px 8px 0 0 !important; }
+
+/* Validation error — soft error pill instead of SweetAlert's light-grey bar */
+.swal2-popup:not(.swal2-toast) .swal2-validation-message {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  margin: 12px 0 0 !important;
+  padding: 8px 12px !important;
+  border-radius: 10px !important;
+  background: rgba(255, 180, 171, 0.12) !important;
+  color: var(--md-error) !important;
+  font-size: 12px !important;
+  line-height: 18px !important;
+  font-weight: 400 !important;
+  text-align: left;
+}
+.swal2-popup:not(.swal2-toast) .swal2-validation-message::before {
+  content: '!';
+  width: 16px !important;
+  min-width: 16px !important;
+  height: 16px !important;
+  margin: 1px 8px 0 0 !important;
+  border-radius: 50%;
+  background-color: var(--md-error) !important;
+  color: var(--md-on-error) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 16px !important;
+  text-align: center;
+}
+
+/* Actions + buttons — same pill geometry / label size as .md-btn in Sheets */
+.swal2-popup:not(.swal2-toast) .swal2-actions {
+  margin-top: 20px !important;
+  padding: 0 !important;
+  gap: 4px;
+}
+.swal2-popup:not(.swal2-toast) .swal2-styled {
+  box-sizing: border-box !important;
+  min-width: 76px;
+  height: 36px !important;
+  margin: 4px !important;
+  padding: 0 20px !important;
+  border-radius: 999px !important;
+  font-family: var(--md-font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.1px !important;
+  line-height: 1 !important;
+  box-shadow: none !important;
+  background-image: none !important;
+  transition: background-color var(--md-dur-short) var(--md-ease) !important;
+}
+.swal2-popup:not(.swal2-toast) .swal2-actions:not(.swal2-loading) .swal2-styled:hover,
+.swal2-popup:not(.swal2-toast) .swal2-actions:not(.swal2-loading) .swal2-styled:active { background-image: none !important; }
+.swal2-popup:not(.swal2-toast) .swal2-styled.swal2-confirm { background-color: var(--md-primary) !important; color: var(--md-on-primary) !important; }
+.swal2-popup:not(.swal2-toast) .swal2-styled.swal2-confirm:hover { background-color: #96DEF9 !important; }
+.swal2-popup:not(.swal2-toast) .swal2-styled.swal2-confirm:active { background-color: #63C6EA !important; }
+.swal2-popup:not(.swal2-toast) .swal2-styled.swal2-cancel { background-color: transparent !important; color: var(--md-primary) !important; border: 1px solid var(--md-outline) !important; }
+.swal2-popup:not(.swal2-toast) .swal2-styled.swal2-cancel:hover { background-color: rgba(122, 212, 245, 0.08) !important; }
+.swal2-popup:not(.swal2-toast) .swal2-styled.swal2-deny { background-color: var(--md-error-container) !important; color: var(--md-on-error-container) !important; }
+.swal2-popup:not(.swal2-toast) .swal2-styled.swal2-deny:hover { background-color: #A50D17 !important; }
+/* Rounded focus ring: Chromium 83 paints outline as a square, so use a
+   box-shadow ring that follows the pill radius instead. */
+.swal2-popup:not(.swal2-toast) .swal2-styled:focus {
+  outline: none !important;
+  box-shadow: 0 0 0 2px var(--md-surface-container-high), 0 0 0 4px var(--md-primary) !important;
+}
+.swal2-popup:not(.swal2-toast) .swal2-actions:not(.swal2-loading) .swal2-styled[disabled] { opacity: 0.38 !important; }
+
+.swal2-popup:not(.swal2-toast) .swal2-loader { border-color: var(--md-primary) transparent var(--md-primary) transparent !important; }
+.swal2-popup:not(.swal2-toast) .swal2-footer {
+  margin-top: 16px !important;
+  padding-top: 12px !important;
+  border-top: 1px solid var(--md-outline-variant) !important;
+  color: var(--md-on-surface-variant) !important;
+  font-size: 12px !important;
+  line-height: 17px !important;
+}
+.swal2-timer-progress-bar { background: var(--md-primary) !important; }
+.swal2-timer-progress-bar-container { border-bottom-left-radius: 28px !important; border-bottom-right-radius: 28px !important; }
+.swal2-container.swal2-backdrop-show { background: var(--md-scrim) !important; }
+
+/* Toast (snackbar) */
+.swal2-popup.swal2-toast {
+  background: var(--md-surface-container-highest) !important;
+  color: var(--md-on-surface) !important;
+  border: 1px solid var(--md-outline-variant) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.30), 0 4px 8px 3px rgba(0,0,0,0.15) !important;
+  padding: 10px 8px 10px 16px !important;
+  width: auto !important;
+  max-width: 560px;
+}
+.swal2-popup.swal2-toast .swal2-title {
+  color: var(--md-on-surface) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+  text-align: left !important;
+  opacity: 1 !important;
+  margin: 0 !important;
+}
+.swal2-popup.swal2-toast .swal2-html-container { color: var(--md-on-surface-variant) !important; margin: 0 !important; }
+.swal2-popup.swal2-toast .swal2-actions { flex-wrap: nowrap !important; margin: 0 0 0 12px !important; }
+.swal2-popup.swal2-toast .swal2-styled {
+  white-space: nowrap !important;
+  border: none !important;
+  box-shadow: none !important;
+  font-size: 12px !important;
+  padding: 4px 8px !important;
+  margin: 0 4px !important;
+  height: auto !important;
+  min-width: 0 !important;
+}
+.swal2-popup.swal2-toast .swal2-styled.swal2-confirm { background-color: transparent !important; color: var(--md-primary) !important; }
+.swal2-popup.swal2-toast .swal2-styled.swal2-cancel { background-color: transparent !important; color: var(--md-on-surface-variant) !important; }
+/* Toast icons — same mask-based Material glyphs, 22px, aligned with the text */
+.swal2-popup.swal2-toast .swal2-icon {
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px !important;
+  margin: 0 10px 0 0 !important;
+  align-self: center !important;
+}
+
+/* --------------------------------------------------------------------------
+   SweetAlert React-content helpers (dialogs built in JSX)
+   -------------------------------------------------------------------------- */
+/* Uncut-video warning: file list */
+.swal2-losslesscut-filelist {
+  display: inline-block;
+  max-width: 100%;
+  max-height: 176px;
+  overflow-y: auto;
+  margin: 0 0 12px;
+  padding: 8px 14px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: var(--md-surface-container-highest);
+  border: 1px solid rgba(63, 72, 77, 0.6);
+  color: var(--md-on-surface);
+  text-align: left;
+  line-height: 22px;
+}
+.swal2-losslesscut-filelist__item { word-break: break-all; }
+
+/* Cleanup choices */
+.swal2-losslesscut-choices { text-align: left; }
+.swal2-losslesscut-choices__intro { margin: 0 0 6px !important; font-size: 13px; line-height: 20px; color: var(--md-on-surface-variant); }
+.swal2-losslesscut-choice { display: flex; align-items: center; padding: 7px 0; }
+.swal2-losslesscut-choice__label { margin-left: 12px; font-size: 13px; line-height: 20px; color: var(--md-on-surface); }
+.swal2-losslesscut-choices__divider { height: 1px; margin: 8px 0 4px; background: rgba(63, 72, 77, 0.6); }
+
+/* Code / plain text block (YouTube chapters) */
+.swal2-losslesscut-code {
+  box-sizing: border-box;
+  max-height: 240px;
+  overflow: auto;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--md-surface-container-lowest);
+  border: 1px solid rgba(63, 72, 77, 0.6);
+  color: var(--md-on-surface);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-align: left;
+  user-select: text;
+  outline: none;
+}
+.swal2-losslesscut-code:focus { border-color: var(--md-primary); }
+
+/* Resulting segment file names preview */
+.swal2-losslesscut-namelist {
+  box-sizing: border-box;
+  max-height: 360px;
+  overflow-y: auto;
+  text-align: left;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--md-on-surface);
+}
+.swal2-losslesscut-namelist__item {
+  padding: 6px 2px;
+  border-bottom: 1px solid rgba(63, 72, 77, 0.45);
+  word-break: break-all;
+}
+.swal2-losslesscut-namelist__item:last-child { border-bottom: none; }
+
+/* Timeline controls: the transport row may scroll horizontally in extreme
+   narrow widths; hide the scrollbar so the 44px row height stays intact. */
+.md-controls-row::-webkit-scrollbar { height: 0; }

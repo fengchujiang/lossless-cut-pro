@@ -1,24 +1,20 @@
 import React, { memo, useMemo, useRef } from 'react';
-import prettyMs from 'pretty-ms';
-import { FaSave, FaPlus, FaMinus, FaTag, FaSortNumericDown, FaAngleRight, FaCheck, FaTimes } from 'react-icons/fa';
-import { AiOutlineSplitCells } from 'react-icons/ai';
 import { motion } from 'framer-motion';
 import Swal from 'sweetalert2';
-import { useTranslation, Trans } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { ReactSortable } from 'react-sortablejs';
 import isEqual from 'lodash/isEqual';
 import useDebounce from 'react-use/lib/useDebounce';
 import scrollIntoView from 'scroll-into-view-if-needed';
 
 import useContextMenu from './hooks/useContextMenu';
-import { saveColor } from './colors';
 import { getSegColors } from './util/colors';
-
-const buttonBaseStyle = {
-  margin: '0 3px', borderRadius: 3, color: 'white', cursor: 'pointer',
-};
-
-const neutralButtonColor = 'rgba(255, 255, 255, 0.2)';
+import { IconButton } from './components/ui';
+import {
+  Add, CallSplit, Check, Close, Delete, Label, PanelRightClose, Remove, Save, Sort,
+} from './components/Icons';
+import { saveColor } from './colors';
+import { theme, type } from './theme';
 
 
 const Segment = memo(({ seg, index, currentSegIndex, formatTimecode, getFrameCount, updateOrder, invertCutSegments, onClick, onRemovePress, onReorderPress, onLabelPress, enabled, onExportSingleSegmentClick, onExportSegmentEnabledToggle, onExportSegmentDisableAll, onExportSegmentEnableAll, jumpSegStart, jumpSegEnd, addCutSegment }) => {
@@ -60,11 +56,32 @@ const Segment = memo(({ seg, index, currentSegIndex, formatTimecode, getFrameCou
   }, 300, [isActive]);
 
   function renderNumber() {
-    if (invertCutSegments) return <FaSave style={{ color: saveColor, marginRight: 5, verticalAlign: 'middle' }} size={14} />;
+    if (invertCutSegments) return <Save style={{ color: saveColor, marginRight: 6 }} size={14} />;
 
     const { segBgColor, segBorderColor } = getSegColors(seg);
 
-    return <b style={{ color: 'white', padding: '0 4px', marginRight: 3, background: segBgColor, border: `1px solid ${isActive ? segBorderColor : 'transparent'}`, borderRadius: 10, fontSize: 12 }}>{index + 1}</b>;
+    return (
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          minWidth: 18,
+          height: 18,
+          padding: '0 5px',
+          marginRight: 6,
+          background: segBgColor,
+          border: `1px solid ${isActive ? segBorderColor : 'transparent'}`,
+          borderRadius: 6,
+          fontSize: 11,
+          fontWeight: 700,
+          color: '#fff',
+          boxSizing: 'border-box',
+        }}
+      >
+        {index + 1}
+      </span>
+    );
   }
 
   const timeStr = useMemo(() => `${formatTimecode(seg.start)} - ${formatTimecode(seg.end)}`, [seg.start, seg.end, formatTimecode]);
@@ -78,7 +95,10 @@ const Segment = memo(({ seg, index, currentSegIndex, formatTimecode, getFrameCou
     jumpSegStart();
   }
 
-  const durationMsFormatted = Math.floor(durationMs);
+  // Round instead of floor: a segment created from cut points sits on the frame
+  // grid (e.g. start 20.0333) while typed end points are exact decimals, so a
+  // nominal 10 s segment computed 9.99967 s and used to display 9999 ms / 299 frames.
+  const durationMsFormatted = Math.round(durationMs);
   const frameCount = getFrameCount(duration);
 
   return (
@@ -88,26 +108,34 @@ const Segment = memo(({ seg, index, currentSegIndex, formatTimecode, getFrameCou
       onClick={() => !invertCutSegments && onClick(index)}
       onDoubleClick={onDoubleClick}
       layout
-      style={{ originY: 0, margin: '5px 0', border: `1px solid rgba(255,255,255,${isActive ? 1 : 0.3})`, padding: 5, borderRadius: 5, position: 'relative', opacity: !enabled && !invertCutSegments ? 0.5 : undefined }}
+      style={{
+        originY: 0,
+        margin: '6px 0',
+        position: 'relative',
+        padding: '8px 8px',
+        borderRadius: 12,
+        border: `1px solid ${isActive ? theme.primary : theme.outlineVariant}`,
+        background: isActive ? 'rgba(122, 212, 245, 0.10)' : theme.surfaceContainerLow,
+        opacity: !enabled && !invertCutSegments ? 0.45 : undefined,
+      }}
       initial={{ scaleY: 0 }}
       animate={{ scaleY: 1 }}
       exit={{ scaleY: 0 }}
     >
-      <div style={{ color: 'white', marginBottom: 3, display: 'flex', alignItems: 'center', height: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', height: 20, marginBottom: 2 }}>
         {renderNumber()}
-        <span style={{ fontSize: 310 / timeStr.length, whiteSpace: 'nowrap' }}>{timeStr}</span>
+        <span style={{ fontSize: 11, fontWeight: 500, color: theme.onSurface, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{timeStr}</span>
       </div>
-      <div style={{ fontSize: 12, color: 'white' }}>{seg.name}</div>
-      <div style={{ fontSize: 13 }}>
-        {t('Duration')} {prettyMs(durationMs)}
+      <div style={{ fontSize: 12, color: theme.onSurfaceVariant, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minHeight: 16 }}>
+        {seg.name}
       </div>
-      <div style={{ fontSize: 12 }}>
-        <Trans>{{ durationMsFormatted }} ms, {{ frameCount }} frames</Trans>
+      <div style={{ fontSize: 11, color: theme.onSurfaceVariant, marginTop: 2 }}>
+        {t('{{durationMsFormatted}} ms, {{frameCount}} frames', { durationMsFormatted, frameCount })}
       </div>
 
       {!enabled && !invertCutSegments && (
         <div style={{ position: 'absolute', pointerEvents: 'none', top: 0, right: 0, bottom: 0, left: 0, overflow: 'hidden', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-          <FaTimes style={{ fontSize: 100, color: 'rgba(255,0,0,0.8)' }} />
+          <Delete style={{ color: 'rgba(255, 180, 171, 0.65)' }} size={44} />
         </div>
       )}
     </motion.div>
@@ -141,7 +169,7 @@ const SegmentList = memo(({
     if (cutSegments.length < 2) return;
     const { value } = await Swal.fire({
       title: `${t('Change order of segment')} ${index + 1}`,
-      text: `Please enter a number from 1 to ${cutSegments.length} to be the new order for the current segment`,
+      text: t('Please enter a number from 1 to {{ max }} to be the new order for the current segment', { max: cutSegments.length }),
       input: 'text',
       inputValue: index + 1,
       showCancelButton: true,
@@ -163,84 +191,109 @@ const SegmentList = memo(({
 
     function renderExportEnabledCheckBox() {
       const segmentExportEnabled = currentCutSeg && enabledOutSegmentsRaw.some((s) => s.segId === currentCutSeg.segId);
-      const Icon = segmentExportEnabled ? FaCheck : FaTimes;
+      const Icon = segmentExportEnabled ? Check : Close;
 
-      return <Icon size={24} title={segmentExportEnabled ? t('Include this segment in export') : t('Exclude this segment from export')} style={{ ...buttonBaseStyle, backgroundColor: currentSegActiveBgColor }} role="button" onClick={() => onExportSegmentEnabledToggle(currentCutSeg)} />;
+      return (
+        <IconButton
+          icon={Icon}
+          size={18}
+          small
+          title={segmentExportEnabled ? t('Exclude this segment from export') : t('Include this segment in export')}
+          onClick={() => onExportSegmentEnabledToggle(currentCutSeg)}
+          style={{
+            background: segmentExportEnabled ? 'rgba(126, 220, 158, 0.16)' : 'rgba(255, 180, 171, 0.14)',
+            color: segmentExportEnabled ? theme.success : theme.error,
+          }}
+        />
+      );
     }
 
     return (
-      <>
-        <div style={{ display: 'flex', padding: '5px 0', alignItems: 'center', justifyContent: 'center', borderBottom: '1px solid grey' }}>
-          <FaPlus
-            size={24}
-            style={{ ...buttonBaseStyle, background: neutralButtonColor }}
-            role="button"
+      <div style={{ flexShrink: 0, borderTop: `1px solid ${theme.outlineVariant}` }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 8px' }}>
+          <IconButton
+            icon={Add}
+            size={18}
+            small
             title={t('Add segment')}
+            flat
             onClick={addCutSegment}
+            style={{ background: currentSegActiveBgColor, color: '#fff' }}
           />
 
-          <FaMinus
-            size={24}
-            style={{ ...buttonBaseStyle, background: cutSegments.length >= 2 ? currentSegActiveBgColor : neutralButtonColor }}
-            role="button"
+          <IconButton
+            icon={Remove}
+            size={18}
+            small
             title={`${t('Remove segment')} ${currentSegIndex + 1}`}
+            flat
+            disabled={cutSegments.length < 2}
             onClick={() => removeCutSegment(currentSegIndex)}
+            style={{ background: cutSegments.length >= 2 ? currentSegActiveBgColor : theme.surfaceContainerHigh, color: '#fff' }}
           />
 
           {!invertCutSegments && !simpleMode && (
             <>
-              <FaSortNumericDown
-                size={16}
+              <IconButton
+                icon={Sort}
+                size={18}
+                small
                 title={t('Change segment order')}
-                role="button"
-                style={{ ...buttonBaseStyle, padding: 4, background: currentSegActiveBgColor }}
+                flat
                 onClick={() => onReorderSegsPress(currentSegIndex)}
+                style={{ background: currentSegActiveBgColor, color: '#fff' }}
               />
 
-              <FaTag
-                size={16}
+              <IconButton
+                icon={Label}
+                size={18}
+                small
                 title={t('Label segment')}
-                role="button"
-                style={{ ...buttonBaseStyle, padding: 4, background: currentSegActiveBgColor }}
+                flat
                 onClick={() => onLabelSegmentPress(currentSegIndex)}
+                style={{ background: currentSegActiveBgColor, color: '#fff' }}
               />
 
               {renderExportEnabledCheckBox()}
             </>
           )}
 
-          <AiOutlineSplitCells
-            size={16}
+          <IconButton
+            icon={CallSplit}
+            size={18}
+            small
             title={t('Split segment at cursor')}
-            role="button"
-            style={{ ...buttonBaseStyle, padding: 4, background: segmentAtCursor ? segmentAtCursorActiveBgColor : neutralButtonColor }}
+            flat
+            disabled={!segmentAtCursor}
             onClick={splitCurrentSegment}
+            style={{ background: segmentAtCursor ? segmentAtCursorActiveBgColor : theme.surfaceContainerHigh, color: '#fff' }}
           />
         </div>
 
-        <div style={{ padding: '5px 10px', boxSizing: 'border-box', borderBottom: '1px solid grey', borderTop: '1px solid grey', display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+        <div style={{ padding: '2px 12px 10px 12px', display: 'flex', justifyContent: 'space-between', fontSize: 12, color: theme.onSurfaceVariant }}>
           <div>{t('Segments total:')}</div>
-          <div>{formatTimecode(enabledOutSegments.reduce((acc, { start, end }) => (end - start) + acc, 0))}</div>
+          <div style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 500, color: theme.onSurface }}>{formatTimecode(enabledOutSegments.reduce((acc, { start, end }) => (end - start) + acc, 0))}</div>
         </div>
-      </>
+      </div>
     );
   }
 
   return (
     <>
-      <div style={{ padding: '0 10px', overflowY: 'scroll', flexGrow: 1 }} className="hide-scrollbar">
-        <div style={{ fontSize: 14, marginBottom: 10 }}>
-          <FaAngleRight
-            title={t('Close sidebar')}
-            size={18}
-            style={{ verticalAlign: 'middle', color: 'white' }}
-            role="button"
-            onClick={toggleSideBar}
-          />
-
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 8px 4px 14px', flexShrink: 0 }}>
+        <div style={{ ...type.titleSmall, color: theme.onSurface, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {headerText}
         </div>
+        <IconButton
+          icon={PanelRightClose}
+          size={18}
+          small
+          title={t('Close sidebar')}
+          onClick={toggleSideBar}
+        />
+      </div>
 
+      <div style={{ padding: '0 6px 6px 6px', overflowY: 'auto', flexGrow: 1 }} className="hide-scrollbar">
         <ReactSortable list={sortableList} setList={setSortableList} sort={!invertCutSegments}>
           {sortableList.map(({ id, seg }, index) => {
             const enabled = !invertCutSegments && enabledOutSegmentsRaw.includes(seg);

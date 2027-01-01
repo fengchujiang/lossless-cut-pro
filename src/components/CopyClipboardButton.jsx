@@ -1,7 +1,8 @@
 import React, { memo, useCallback } from 'react';
-import { FaClipboard } from 'react-icons/fa';
 import { useTranslation } from 'react-i18next';
 import { motion, useAnimation } from 'framer-motion';
+
+import { ContentCopy } from './Icons';
 
 const electron = window.require('electron');
 const { clipboard } = electron;
@@ -14,16 +15,23 @@ const CopyClipboardButton = memo(({ text, style }) => {
   const onClick = useCallback(() => {
     clipboard.writeText(text);
     animation.start({
-      scale: [1, 2, 1],
+      scale: [1, 1.6, 1],
       transition: { duration: 0.3 },
     });
   }, [animation, text]);
 
   return (
-    <motion.span animate={animation} style={{ display: 'inline-block', cursor: 'pointer', ...style }}>
-      <FaClipboard title={t('Copy to clipboard')} onClick={onClick} />
+    <motion.span animate={animation} style={{ display: 'inline-flex', verticalAlign: 'middle', ...style }}>
+      <button
+        type="button"
+        className="md-icon-btn md-sm"
+        title={t('Copy to clipboard')}
+        aria-label={t('Copy to clipboard')}
+        onClick={onClick}
+      >
+        <ContentCopy size={16} />
+      </button>
     </motion.span>
-
   );
 });
 

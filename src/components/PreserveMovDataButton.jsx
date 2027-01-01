@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
-import { Button } from 'evergreen-ui';
 import { useTranslation } from 'react-i18next';
+
+import { Chip } from './ui';
 
 import { withBlur } from '../util';
 
@@ -9,9 +10,9 @@ const PreserveMovDataButton = memo(({ preserveMovData, togglePreserveMovData }) 
   const { t } = useTranslation();
 
   return (
-    <Button height={20} onClick={withBlur(togglePreserveMovData)}>
+    <Chip selected={preserveMovData} onClick={withBlur(togglePreserveMovData)} small>
       {preserveMovData ? t('Yes') : t('No')}
-    </Button>
+    </Chip>
   );
 });
 

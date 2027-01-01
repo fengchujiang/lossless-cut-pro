@@ -1,9 +1,10 @@
 import React, { memo } from 'react';
 import { motion } from 'framer-motion';
-import { FaTrashAlt, FaSave } from 'react-icons/fa';
+
+import { Delete, Save } from './components/Icons';
 
 import { mySpring } from './animations';
-import { saveColor } from './colors';
+import { saveColor, theme } from './colors';
 
 const BetweenSegments = memo(({ start, end, duration, invertCutSegments }) => (
   <motion.div
@@ -20,13 +21,13 @@ const BetweenSegments = memo(({ start, end, duration, invertCutSegments }) => (
     layout
     transition={mySpring}
   >
-    <div style={{ flexGrow: 1, borderBottom: '1px dashed rgba(255, 255, 255, 0.3)', marginLeft: 5, marginRight: 5 }} />
+    <div style={{ flexGrow: 1, borderBottom: `1px dashed ${theme.outline}`, opacity: 0.6, marginLeft: 4, marginRight: 4 }} />
     {invertCutSegments ? (
-      <FaSave style={{ color: saveColor }} size={16} />
+      <Save style={{ color: saveColor, opacity: 0.9 }} size={14} />
     ) : (
-      <FaTrashAlt style={{ color: 'rgba(255, 255, 255, 0.3)' }} size={16} />
+      <Delete style={{ color: theme.onSurfaceVariant, opacity: 0.55 }} size={14} />
     )}
-    <div style={{ flexGrow: 1, borderBottom: '1px dashed rgba(255, 255, 255, 0.3)', marginLeft: 5, marginRight: 5 }} />
+    <div style={{ flexGrow: 1, borderBottom: `1px dashed ${theme.outline}`, opacity: 0.6, marginLeft: 4, marginRight: 4 }} />
   </motion.div>
 ));
 

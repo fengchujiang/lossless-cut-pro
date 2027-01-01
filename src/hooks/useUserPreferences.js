@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import i18n from 'i18next';
 
-import { errorToast } from '../util';
+import { errorToast, defaultOutSegTemplate, legacyOutSegTemplate } from '../util';
 
 const electron = window.require('electron'); // eslint-disable-line
 const isDev = window.require('electron-is-dev');
@@ -76,7 +76,23 @@ export default () => {
   useEffect(() => safeSetConfig('preserveMetadataOnMerge', preserveMetadataOnMerge), [preserveMetadataOnMerge]);
   const [simpleMode, setSimpleMode] = useState(configStore.get('simpleMode'));
   useEffect(() => safeSetConfig('simpleMode', simpleMode), [simpleMode]);
-  const [outSegTemplate, setOutSegTemplate] = useState(configStore.get('outSegTemplate'));
+  const [outSegTemplate, setOutSegTemplate] = useState(() => {
+    const stored = configStore.get('outSegTemplate');
+    // Migrate the old default (time-track suffix) to the new default (name + export
+    // timestamp). A template the user customized is left untouched.
+    if (!stored || stored === legacyOutSegTemplate) {
+      if (stored === legacyOutSegTemplate) {
+        // Persist right away: the mount-time save effect below is intentionally skipped
+        try {
+          configStore.set('outSegTemplate', defaultOutSegTemplate);
+        } catch (err) {
+          console.error('Failed to migrate outSegTemplate', err);
+        }
+      }
+      return defaultOutSegTemplate;
+    }
+    return stored;
+  });
   useEffect(() => safeSetConfig('outSegTemplate', outSegTemplate), [outSegTemplate]);
   const [keyboardSeekAccFactor, setKeyboardSeekAccFactor] = useState(configStore.get('keyboardSeekAccFactor'));
   useEffect(() => safeSetConfig('keyboardSeekAccFactor', keyboardSeekAccFactor), [keyboardSeekAccFactor]);
@@ -86,6 +102,8 @@ export default () => {
   useEffect(() => safeSetConfig('enableTransferTimestamps', enableTransferTimestamps), [enableTransferTimestamps]);
   const [outFormatLocked, setOutFormatLocked] = useState(configStore.get('outFormatLocked'));
   useEffect(() => safeSetConfig('outFormatLocked', outFormatLocked), [outFormatLocked]);
+  const [batchExportConcurrency, setBatchExportConcurrency] = useState(configStore.get('batchExportConcurrency'));
+  useEffect(() => safeSetConfig('batchExportConcurrency', batchExportConcurrency), [batchExportConcurrency]);
 
 
   // NOTE! This useEffect must be placed after all usages of firstUpdateRef.current (safeSetConfig)
@@ -159,5 +177,7 @@ export default () => {
     setEnableTransferTimestamps,
     outFormatLocked,
     setOutFormatLocked,
+    batchExportConcurrency,
+    setBatchExportConcurrency,
   };
 };

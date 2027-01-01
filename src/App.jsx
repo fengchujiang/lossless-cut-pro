@@ -1,9 +1,7 @@
 import React, { memo, useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import { FaVolumeMute, FaVolumeUp, FaAngleLeft, FaWindowClose } from 'react-icons/fa';
 import { AnimatePresence, motion } from 'framer-motion';
 import Swal from 'sweetalert2';
 import Lottie from 'react-lottie-player';
-import { SideSheet, Button, Position, SegmentedControl, Select } from 'evergreen-ui';
 import { useStateWithHistory } from 'react-use/lib/useStateWithHistory';
 import useDebounceOld from 'react-use/lib/useDebounce'; // Want to phase out this
 import { useDebounce } from 'use-debounce';
@@ -17,6 +15,7 @@ import clamp from 'lodash/clamp';
 import sortBy from 'lodash/sortBy';
 import flatMap from 'lodash/flatMap';
 import isEqual from 'lodash/isEqual';
+import pMap from 'p-map';
 
 import useTimelineScroll from './hooks/useTimelineScroll';
 import useUserPreferences from './hooks/useUserPreferences';
@@ -37,8 +36,6 @@ import RightMenu from './RightMenu';
 import TimelineControls from './TimelineControls';
 import ExportConfirm from './ExportConfirm';
 import ValueTuner from './components/ValueTuner';
-import { loadMifiLink } from './mifi';
-import { primaryColor, controlsBackground } from './colors';
 import allOutFormats from './outFormats';
 import { captureFrameFromTag, captureFrameFfmpeg } from './capture-frame';
 import {
@@ -50,20 +47,36 @@ import {
 } from './ffmpeg';
 import { saveCsv, saveTsv, loadCsv, loadXmeml, loadCue, loadPbf, loadMplayerEdl, saveCsvHuman } from './edlStore';
 import { formatYouTube } from './edlFormats';
+import logError from './errorLog';
 import {
   getOutPath, toast, errorToast, showFfmpegFail, setFileNameTitle, getOutDir, withBlur,
-  checkDirWriteAccess, dirExists, openDirToast, isMasBuild, isStoreBuild, dragPreventer, doesPlayerSupportFile,
-  isDurationValid, isWindows, filenamify, getOutFileExtension, generateSegFileName, defaultOutSegTemplate,
+  checkDirWriteAccess, dirExists, openDirToast, isMasBuild, dragPreventer, doesPlayerSupportFile,
+  isDurationValid, isWindows, getOutFileExtension, buildOutSegFileNames, formatFileTimestamp, defaultOutSegTemplate,
   hasDuplicates, havePermissionToReadFile, isMac, getFileBaseName,
 } from './util';
 import { formatDuration } from './util/duration';
-import { askForOutDir, askForImportChapters, createNumSegments, createFixedDurationSegments, promptTimeOffset, askForHtml5ifySpeed, askForYouTubeInput, askForFileOpenAction, confirmExtractAllStreamsDialog, cleanupFilesDialog, showDiskFull, showCutFailedDialog, labelSegmentDialog, openYouTubeChaptersDialog, showMergeDialog, showOpenAndMergeDialog, openAbout } from './dialogs';
-import { openSendReportDialog } from './reporting';
+import { askForOutDir, askForImportChapters, createNumSegments, createFixedDurationSegments, promptTimeOffset, askForHtml5ifySpeed, askForYouTubeInput, confirmExtractAllStreamsDialog, confirmExportUncutVideosDialog, confirmClearTaskQueueDialog, cleanupFilesDialog, showDiskFull, showCutFailedDialog, labelSegmentDialog, openYouTubeChaptersDialog, showOpenAndMergeDialog, openAbout } from './dialogs';
 import { fallbackLng } from './i18n';
+import { getUiLanguage } from './util/language';
 import { createSegment, createInitialCutSegments, getCleanCutSegments, getSegApparentStart, findSegmentsAtCursor, sortSegments, invertSegments } from './segments';
+import {
+  TASK_STATUS, createTask, captureTaskFromState, hasSegmentsToExport, mergeTaskSnapshot, getTaskFileName, getTaskBaseName, getUncutTasks,
+} from './task';
+import TaskQueue from './TaskQueue';
+import Sheet from './Sheet';
+import { Chip, IconButton, SegmentedControl } from './components/ui';
+import { Close, PanelRight, VolumeOff, VolumeUp } from './components/Icons';
+import { theme, elevation, metrics, space, type as typography } from './theme';
 
 
 import loadingLottie from './7077-magic-flow.json';
+
+// 7077-magic-flow.json is authored on an 800×600 canvas, but its visible artwork
+// only occupies x 231..574 / y 207..462 (measured from rendered pixels). Crop the
+// SVG viewBox to that area (kept 4:3, centred on 402.5/334.5) so the glyph fills
+// the 4:3 slot instead of floating small inside the mostly-empty canvas.
+const workingIconRendererSettings = { viewBoxSize: '212.5 192 380 285' };
+const workingIconSize = { width: 128, height: 96 };
 
 
 const isDev = window.require('electron-is-dev');
@@ -85,8 +98,11 @@ const calcShouldShowKeyframes = (zoomedDuration) => (zoomedDuration != null && z
 const commonFormats = ['mov', 'mp4', 'matroska', 'mp3', 'ipod'];
 
 // TODO flex
-const topBarHeight = 32;
-const timelineHeight = 36;
+// Region heights live in the design tokens — see design.md §3.2
+const {
+  topBarHeight, timelineHeight, controlsRowHeight, menuRowHeight, menuRowBottomPad, timelineTopPad,
+} = metrics;
+const { md: menuRowPadding } = space;
 const zoomMax = 2 ** 14;
 
 const videoStyle = { width: '100%', height: '100%', objectFit: 'contain' };
@@ -141,6 +157,36 @@ const App = memo(() => {
     100,
   );
 
+  // Batch task queue state (multi-file editing)
+  const [tasks, setTasks] = useState([]);
+  const [activeTaskId, setActiveTaskId] = useState(null);
+  const taskQueueVisible = true; // TODO setting to collapse
+  // Collapsed state is owned here so that queueWidth (used by the preview area and bottom bar)
+  // always matches the panel's actual rendered width.
+  const [taskQueueCollapsed, setTaskQueueCollapsed] = useState(false);
+
+  // Refs so the async probe queue can read latest values without restarting the queue
+  const tasksRef = useRef(tasks);
+  const activeTaskIdRef = useRef(activeTaskId);
+  const cutSegmentsRef = useRef(cutSegments);
+  // Pending tasks waiting for ffprobe (declared here so cleanup can cancel them)
+  const probeQueueRef = useRef([]);
+  useEffect(() => {
+    tasksRef.current = tasks;
+  }, [tasks]);
+  useEffect(() => {
+    activeTaskIdRef.current = activeTaskId;
+  }, [activeTaskId]);
+  useEffect(() => {
+    cutSegmentsRef.current = cutSegments;
+  }, [cutSegments]);
+
+  const queueWidth = taskQueueVisible && tasks.length > 0 && !taskQueueCollapsed ? 230 : 0;
+
+  // Active task (for its custom display name used in exported file names)
+  const activeTask = useMemo(() => (activeTaskId ? tasks.find((t) => t.id === activeTaskId) : undefined), [tasks, activeTaskId]);
+  const activeTaskDisplayName = activeTask ? activeTask.displayName : undefined;
+
 
   const durationSafe = isDurationValid(duration) ? duration : 1;
   const zoomedDuration = isDurationValid(duration) ? duration / zoom : undefined;
@@ -157,18 +203,31 @@ const App = memo(() => {
 
   const outSegTemplateOrDefault = outSegTemplate || defaultOutSegTemplate;
 
+  // Language state for the top bar switch (Chinese / English only)
+  const uiLanguage = getUiLanguage(language, fallbackLng);
+
   useEffect(() => {
-    const l = language || fallbackLng;
+    // Everything (renderer i18n + native menu) is driven by the same normalized
+    // value, so a legacy "zh-CN" / "fr" stored in config can never leave the UI
+    // half-translated: the app is always either fully Chinese or fully English.
+    const l = uiLanguage;
     i18n.changeLanguage(l).catch(console.error);
     electron.ipcRenderer.send('setLanguage', l);
-  }, [language]);
+  }, [uiLanguage]);
 
   // Global state
+  // Extra height the timeline controls need when they wrap onto two rows
+  // (advanced view in a narrow window); reported by TimelineControls.
+  const [controlsExtraHeight, setControlsExtraHeight] = useState(0);
+  // Bottom menu row (zoom / capture / export): measured so its two clusters can
+  // tighten instead of being clipped when the task queue or a small window
+  // leaves them little room.
+  const menuRowRef = useRef();
+  const [menuRowWidth, setMenuRowWidth] = useState(0);
   const [helpVisible, setHelpVisible] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [tunerVisible, setTunerVisible] = useState();
   const [exportConfirmVisible, setExportConfirmVisible] = useState(false);
-  const [mifiLink, setMifiLink] = useState();
 
   const videoRef = useRef();
   const currentTimeRef = useRef();
@@ -266,9 +325,37 @@ const App = memo(() => {
     seekRel(val * zoomedDuration);
   }, [seekRel, zoomedDuration]);
 
-  const shortStep = useCallback((dir) => {
-    seekRel((1 / (detectedFps || 60)) * dir);
-  }, [seekRel, detectedFps]);
+  // Step one frame and resolve once that frame has actually been sought.
+  // Holding the step buttons relies on this promise to show every frame:
+  // writing the next `currentTime` while the previous seek is still running
+  // aborts it and leaves the preview stuck on an older frame.
+  const shortStep = useCallback((dir) => new Promise((resolve) => {
+    const video = videoRef.current;
+    if (!video) {
+      resolve();
+      return;
+    }
+
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      video.removeEventListener('seeked', finish);
+      video.removeEventListener('error', finish);
+      resolve();
+    };
+
+    video.addEventListener('seeked', finish);
+    video.addEventListener('error', finish);
+
+    try {
+      seekRel((1 / (detectedFps || 60)) * dir);
+    } catch (err) {
+      finish();
+      return;
+    }
+    if (!video.seeking) finish();
+  }), [seekRel, detectedFps]);
 
   /* useEffect(() => () => {
     if (usingDummyVideo && previewFilePath) unlink(previewFilePath).catch(console.error);
@@ -351,10 +438,10 @@ const App = memo(() => {
 
     const currentSeg = currentCutSeg;
     if (type === 'start' && time >= getSegApparentEnd(currentSeg)) {
-      throw new Error('Start time must precede end time');
+      throw new Error(i18n.t('Start time must be before end time'));
     }
     if (type === 'end' && time <= getSegApparentStart(currentSeg)) {
-      throw new Error('Start time must precede end time');
+      throw new Error(i18n.t('Start time must be before end time'));
     }
     updateSegAtIndex(currentSegIndexSafe, { [type]: Math.min(Math.max(time, 0), duration) });
   }, [currentSegIndexSafe, getSegApparentEnd, currentCutSeg, duration, updateSegAtIndex]);
@@ -391,7 +478,8 @@ const App = memo(() => {
 
   const getFrameCount = useCallback((sec) => {
     if (detectedFps == null) return undefined;
-    return Math.floor(sec * detectedFps);
+    // Round (not floor) so frame-grid rounding errors don't drop the last frame
+    return Math.round(sec * detectedFps);
   }, [detectedFps]);
 
   useEffect(() => {
@@ -538,7 +626,8 @@ const App = memo(() => {
   }, [playerTime]);
 
   const increaseRotation = useCallback(() => {
-    setRotation((r) => (r + 90) % 450);
+    // 360 means "don't modify"; cycle 360 -> 90 -> 180 -> 270 -> 360
+    setRotation((r) => ((r + 90) % 360 || 360));
     setHideCanvasPreview(false);
     // Matroska is known not to work, so we warn user. See https://github.com/mifi/lossless-cut/discussions/661
     const supportsRotation = !['matroska', 'webm'].includes(fileFormat);
@@ -661,6 +750,7 @@ const App = memo(() => {
 
     if (cutSegments.length <= 1) {
       setCutSegments(createInitialCutSegments());
+      setCurrentSegIndex(0);
       return;
     }
 
@@ -668,10 +758,17 @@ const App = memo(() => {
     cutSegmentsNew.splice(index, 1);
 
     setCutSegments(cutSegmentsNew);
+    // Removing the current (or an earlier) segment can leave currentSegIndex
+    // pointing past the end; stale values would resurface once segments are added again.
+    setCurrentSegIndex((old) => {
+      const next = index < old ? old - 1 : old;
+      return Math.min(Math.max(next, 0), cutSegmentsNew.length - 1);
+    });
   }, [cutSegments, setCutSegments]);
 
   const clearSegments = useCallback(() => {
     setCutSegments(createInitialCutSegments());
+    setCurrentSegIndex(0);
   }, [setCutSegments]);
 
   const thumnailsRef = useRef([]);
@@ -722,6 +819,11 @@ const App = memo(() => {
     setCommandedTime(0);
     video.currentTime = 0;
     video.playbackRate = 1;
+    // Drop the old source so the browser doesn't keep a stale (or empty) resource loaded.
+    if (video.hasAttribute('src')) {
+      video.removeAttribute('src');
+      video.load();
+    }
 
     setFileNameTitle();
     setPreviewFilePath();
@@ -731,6 +833,7 @@ const App = memo(() => {
     setDuration();
     cutSegmentsHistory.go(0);
     setCutSegments(createInitialCutSegments()); // TODO this will cause two history items
+    setCurrentSegIndex(0);
     setCutStartTimeManual();
     setCutEndTimeManual();
     setFileFormat();
@@ -828,55 +931,126 @@ const App = memo(() => {
   }, [askBeforeClose, isFileOpened, resetState, working]);
 
   const cleanupFiles = useCallback(async () => {
-    // Because we will reset state before deleting files
-    const saved = { previewFilePath, filePath, edlFilePath };
+    if (working) return;
+    if (!isFileOpened && tasksRef.current.length === 0) return;
 
-    if (!closeFile()) return;
-
+    // Ask first: cancelling must keep the current file open and untouched
     let trashResponse = cleanupChoices;
     if (!cleanupChoices.dontShowAgain) {
-      trashResponse = await cleanupFilesDialog(cleanupChoices);
+      trashResponse = await cleanupFilesDialog(cleanupChoices, { queueCount: tasksRef.current.length });
       console.log('trashResponse', trashResponse);
       if (!trashResponse) return; // Cancelled
       setCleanupChoices(trashResponse); // Store for next time
     }
 
+    // Because we will reset state before deleting files, snapshot every task up
+    // front: "Close file and clean up" closes all opened files, so cleanup has
+    // to cover the whole task queue, not only the active file in the editor.
+    const entries = [];
+    const seenPaths = new Set();
+    const pathKey = (p) => (isWindows ? p.toLowerCase() : p);
+    const addEntry = (entry) => {
+      if (!entry.filePath || seenPaths.has(pathKey(entry.filePath))) return;
+      seenPaths.add(pathKey(entry.filePath));
+      entries.push(entry);
+    };
+    tasksRef.current.forEach((task) => {
+      addEntry({
+        filePath: task.filePath,
+        customOutDir: task.customOutDir,
+        previewFilePath: task.previewFilePath || (task.usingDummyVideo ? getOutPath(task.customOutDir, task.filePath, `${html5ifiedPrefix}${html5dummySuffix}.mkv`) : undefined),
+      });
+    });
+    // The active editor state may be fresher than its last synced task snapshot
+    if (filePath) {
+      const activeKey = pathKey(filePath);
+      const existingIndex = entries.findIndex((entry) => pathKey(entry.filePath) === activeKey);
+      const existingEntry = existingIndex >= 0 ? entries[existingIndex] : undefined;
+      const activeEntry = {
+        filePath,
+        customOutDir,
+        previewFilePath: previewFilePath || (existingEntry && existingEntry.previewFilePath)
+          || (usingDummyVideo ? getOutPath(customOutDir, filePath, `${html5ifiedPrefix}${html5dummySuffix}.mkv`) : undefined),
+      };
+      if (existingIndex >= 0) entries[existingIndex] = activeEntry;
+      else entries.push(activeEntry);
+    }
+
+    if (isFileOpened && !closeFile()) return;
+
+    // Clearing the task queue is part of "Close file and clean up": remove all
+    // tasks and stop background probes that belong to the removed tasks.
+    probeQueueRef.current = [];
+    tasksRef.current = [];
+    activeTaskIdRef.current = null;
+    setTasks([]);
+    setActiveTaskId(null);
+
     const { tmpFiles: deleteTmpFiles, projectFile: deleteProjectFile, sourceFile: deleteOriginal } = trashResponse;
     if (!deleteTmpFiles && !deleteProjectFile && !deleteOriginal) return;
+
+    // Collect files from every queued task (deduplicated)
+    const filesToDelete = new Set();
+    const addFile = (p) => {
+      if (p) filesToDelete.add(p);
+    };
+    entries.forEach((entry) => {
+      if (deleteTmpFiles) addFile(entry.previewFilePath);
+      if (deleteProjectFile) addFile(getOutPath(entry.customOutDir, entry.filePath, 'llc-edl.csv'));
+      if (deleteOriginal) addFile(entry.filePath);
+    });
+    if (filesToDelete.size === 0) return;
 
     try {
       setWorking(i18n.t('Cleaning up'));
 
-      if (deleteTmpFiles && saved.previewFilePath) await trash(saved.previewFilePath).catch(console.error);
-      if (deleteProjectFile && saved.edlFilePath) await trash(saved.edlFilePath).catch(console.error);
-      // throw new Error('test');
-      if (deleteOriginal) await trash(saved.filePath);
-      toast.fire({ icon: 'info', title: i18n.t('Cleanup successful') });
-    } catch (err) {
-      try {
-        console.warn('Failed to trash', err);
+      const failedToTrash = [];
+      await Promise.all(Array.from(filesToDelete).map(async (file) => {
+        try {
+          await trash(file, { glob: false });
+        } catch (err) {
+          console.warn('Failed to trash', file, err);
+          failedToTrash.push(file);
+        }
+      }));
 
-        const { value } = await Swal.fire({
-          icon: 'warning',
-          text: i18n.t('Unable to move file to trash. Do you want to permanently delete it?'),
-          confirmButtonText: i18n.t('Permanently delete'),
-          showCancelButton: true,
-        });
+      if (failedToTrash.length === 0) {
+        toast.fire({ icon: 'info', title: i18n.t('Cleanup successful') });
+        return;
+      }
 
-        if (value) {
-          if (deleteTmpFiles && saved.previewFilePath) await unlink(saved.previewFilePath).catch(console.error);
-          if (deleteProjectFile && saved.edlFilePath) await unlink(saved.edlFilePath).catch(console.error);
-          if (deleteOriginal) await unlink(saved.filePath);
+      const { value } = await Swal.fire({
+        icon: 'warning',
+        text: i18n.t('Unable to move file to trash. Do you want to permanently delete it?'),
+        confirmButtonText: i18n.t('Permanently delete'),
+        showCancelButton: true,
+      });
+
+      if (value) {
+        const failedToDelete = [];
+        await Promise.all(failedToTrash.map(async (file) => {
+          try {
+            await unlink(file);
+          } catch (err) {
+            if (err.code !== 'ENOENT') {
+              failedToDelete.push(err);
+              console.error('Failed to permanently delete', file, err);
+            }
+          }
+        }));
+        if (failedToDelete.length > 0) {
+          errorToast(`${i18n.t('Unable to delete file')}: ${failedToDelete[0].message}`);
+        } else {
           toast.fire({ icon: 'info', title: i18n.t('Cleanup successful') });
         }
-      } catch (err2) {
-        errorToast(`Unable to delete file: ${err2.message}`);
-        console.error(err2);
       }
+    } catch (err) {
+      errorToast(`${i18n.t('Unable to delete file')}: ${err.message}`);
+      console.error(err);
     } finally {
       setWorking();
     }
-  }, [filePath, previewFilePath, closeFile, edlFilePath, cleanupChoices]);
+  }, [cleanupChoices, closeFile, customOutDir, filePath, html5dummySuffix, html5ifiedPrefix, isFileOpened, previewFilePath, usingDummyVideo, working]);
 
   const outSegments = useMemo(() => (invertCutSegments ? inverseCutSegments : apparentCutSegments),
     [invertCutSegments, inverseCutSegments, apparentCutSegments]);
@@ -891,25 +1065,12 @@ const App = memo(() => {
   const onExportSegmentDisableAll = useCallback(() => setDisabledSegmentIds(Object.fromEntries(cutSegments.map((s) => [s.segId, true]))), [cutSegments]);
   const onExportSegmentEnableAll = useCallback(() => setDisabledSegmentIds({}), []);
 
-  const generateOutSegFileNames = useCallback(({ segments = enabledOutSegments, template }) => (
-    segments.map(({ start, end, name = '' }, i) => {
-      const cutFromStr = formatDuration({ seconds: start, fileNameFriendly: true });
-      const cutToStr = formatDuration({ seconds: end, fileNameFriendly: true });
-      const segNum = i + 1;
-
-      // https://github.com/mifi/lossless-cut/issues/583
-      let segSuffix = '';
-      if (name) segSuffix = `-${filenamify(name)}`;
-      else if (segments.length > 1) segSuffix = `-seg${segNum}`;
-
-      const ext = getOutFileExtension({ isCustomFormatSelected, outFormat: fileFormat, filePath });
-
-      const { name: fileNameWithoutExt } = parsePath(filePath);
-
-      const generated = generateSegFileName({ template, segSuffix, inputFileNameWithoutExt: fileNameWithoutExt, ext, segNum, segLabel: filenamify(name), cutFrom: cutFromStr, cutTo: cutToStr });
-      return generated.substr(0, 200); // Just to be sure
-    })
-  ), [fileFormat, filePath, isCustomFormatSelected, enabledOutSegments]);
+  const generateOutSegFileNames = useCallback(({ segments = enabledOutSegments, template, timestamp = formatFileTimestamp(), outDir = getOutDir(customOutDir, filePath) } = {}) => {
+    if (!filePath) return [];
+    const ext = getOutFileExtension({ isCustomFormatSelected, outFormat: fileFormat, filePath });
+    const baseName = activeTaskDisplayName || getFileBaseName(filePath);
+    return buildOutSegFileNames({ segments, template, baseName, ext, timestamp, outDir });
+  }, [fileFormat, filePath, isCustomFormatSelected, enabledOutSegments, activeTaskDisplayName, customOutDir]);
 
   // TODO improve user feedback
   const isOutSegFileNamesValid = useCallback((fileNames) => fileNames.every((fileName) => {
@@ -917,32 +1078,13 @@ const App = memo(() => {
 
     const invalidChars = [
       pathSep,
+      '/', // Windows also treats forward slash as a path separator
+      '\\',
       ':', // https://github.com/mifi/lossless-cut/issues/631
     ];
     const sameAsInputPath = pathNormalize(pathJoin(outputDir, fileName)) === pathNormalize(filePath);
     return fileName.length > 0 && !invalidChars.some((c) => fileName.includes(c)) && !sameAsInputPath;
   }), [outputDir, filePath]);
-
-  const openSendReportDialogWithState = useCallback(async (err) => {
-    const state = {
-      filePath,
-      fileFormat,
-      externalStreamFiles,
-      mainStreams,
-      copyStreamIdsByFile,
-      cutSegments: cutSegments.map(s => ({ start: s.start, end: s.end })),
-      fileFormatData,
-      rotation,
-      shortestFlag,
-    };
-
-    openSendReportDialog(err, state);
-  }, [copyStreamIdsByFile, cutSegments, externalStreamFiles, fileFormat, fileFormatData, filePath, mainStreams, rotation, shortestFlag]);
-
-  const handleCutFailed = useCallback(async (err) => {
-    const sendErrorReport = await showCutFailedDialog({ detectedFileFormat });
-    if (sendErrorReport) openSendReportDialogWithState(err);
-  }, [openSendReportDialogWithState, detectedFileFormat]);
 
   const closeExportConfirm = useCallback(() => setExportConfirmVisible(false), []);
 
@@ -957,6 +1099,12 @@ const App = memo(() => {
     setStreamsSelectorShown(false);
     setExportConfirmVisible(false);
 
+    // Remember which queued task this export belongs to, so a successful export
+    // can mark it as done (the queue row, the remove-confirmation and the batch
+    // export all rely on that state).
+    const exportTask = activeTaskIdRef.current ? tasksRef.current.find((t) => t.id === activeTaskIdRef.current) : undefined;
+    const exportTaskId = exportTask && exportTask.filePath === filePath ? exportTask.id : undefined;
+
     try {
       setWorking(i18n.t('Exporting'));
 
@@ -970,6 +1118,7 @@ const App = memo(() => {
 
       // throw (() => { const err = new Error('test'); err.code = 'ENOENT'; return err; })();
       const outFiles = await cutMultiple({
+        filePath, // required by cutMultiple (also used for timestamp transfer)
         outputDir,
         outFormat: fileFormat,
         videoDuration: duration,
@@ -989,13 +1138,14 @@ const App = memo(() => {
         customTagsByStreamId,
       });
 
+      let mergedFile;
       if (outFiles.length > 1 && autoMerge) {
         setCutProgress(0);
         setWorking(i18n.t('Merging'));
 
         const chapterNames = segmentsToChapters && !invertCutSegments ? enabledOutSegments.map((s) => s.name) : undefined;
 
-        await autoMergeSegments({
+        mergedFile = await autoMergeSegments({
           customOutDir,
           outFormat: fileFormat,
           isCustomFormatSelected,
@@ -1018,12 +1168,37 @@ const App = memo(() => {
         }
       }
 
+      // Single-file export goes through its own path (not exportAll), so the
+      // active task has to be marked exported here as well; otherwise the queue
+      // kept showing "ready", the task could be batch-exported a second time and
+      // removing it warned about "segments that are not exported".
+      const outputFiles = mergedFile
+        ? (autoDeleteMergedSegments ? [mergedFile] : [...outFiles, mergedFile])
+        : outFiles;
+      if (exportTaskId) {
+        setTasks((prev) => prev.map((t) => (t.id === exportTaskId ? { ...t, status: TASK_STATUS.DONE, exportedAt: Date.now(), outputFiles } : t)));
+      }
+
       // https://github.com/mifi/lossless-cut/issues/329
       const extraIphoneMsg = isIphoneHevc(fileFormatData, mainStreams) ? ` ${i18n.t('There is a known issue with cutting iPhone HEVC videos. The output file may not work in all players.')}` : '';
       const extraStreamsMsg = exportExtraStreams ? ` ${i18n.t('Unprocessable streams were exported as separate files.')}` : '';
 
       if (!hideAllNotifications) openDirToast({ dirPath: outputDir, text: `${i18n.t('Done! Note: cutpoints may be inaccurate. Make sure you test the output files in your desired player/editor before you delete the source. If output does not look right, see the HELP page.')}${extraIphoneMsg}${extraStreamsMsg}`, timer: 15000 });
     } catch (err) {
+      logError({
+        category: 'export',
+        message: err && err.message ? err.message : 'Export failed',
+        error: err,
+        details: {
+          filePath,
+          outputDir,
+          outFormat: fileFormat,
+          segments: enabledOutSegments.length,
+          exitCode: err && err.exitCode,
+          stdout: err && err.stdout,
+          stderr: err && err.stderr,
+        },
+      });
       console.error('stdout:', err.stdout);
       console.error('stderr:', err.stderr);
 
@@ -1033,7 +1208,7 @@ const App = memo(() => {
           showDiskFull();
           return;
         }
-        handleCutFailed(err);
+        showCutFailedDialog({ detectedFileFormat });
         return;
       }
 
@@ -1042,10 +1217,14 @@ const App = memo(() => {
       setWorking();
       setCutProgress();
     }
-  }, [working, numStreamsToCopy, enabledOutSegments, outSegTemplateOrDefault, generateOutSegFileNames, customOutDir, filePath, fileFormat, duration, isRotationSet, effectiveRotation, copyFileStreams, keyframeCut, shortestFlag, ffmpegExperimental, preserveMovData, movFastStart, avoidNegativeTs, customTagsByFile, customTagsByStreamId, autoMerge, exportExtraStreams, fileFormatData, mainStreams, hideAllNotifications, outputDir, segmentsToChapters, invertCutSegments, isCustomFormatSelected, autoDeleteMergedSegments, preserveMetadataOnMerge, nonCopiedExtraStreams, handleCutFailed, isOutSegFileNamesValid, cutMultiple, autoMergeSegments]);
+  }, [working, numStreamsToCopy, enabledOutSegments, outSegTemplateOrDefault, generateOutSegFileNames, customOutDir, filePath, fileFormat, duration, isRotationSet, effectiveRotation, copyFileStreams, keyframeCut, shortestFlag, ffmpegExperimental, preserveMovData, movFastStart, avoidNegativeTs, customTagsByFile, customTagsByStreamId, autoMerge, exportExtraStreams, fileFormatData, mainStreams, hideAllNotifications, outputDir, segmentsToChapters, invertCutSegments, isCustomFormatSelected, autoDeleteMergedSegments, preserveMetadataOnMerge, nonCopiedExtraStreams, detectedFileFormat, isOutSegFileNamesValid, cutMultiple, autoMergeSegments]);
 
   const onExportPress = useCallback(async () => {
-    if (working || !filePath) return;
+    if (working) return;
+    if (!filePath) {
+      errorToast(i18n.t('You need to open a media file first'));
+      return;
+    }
 
     if (haveInvalidSegs) {
       errorToast(i18n.t('Start time must be before end time'));
@@ -1143,6 +1322,7 @@ const App = memo(() => {
     if (validEdl.length === 0) throw new Error(i18n.t('No valid segments found'));
 
     setCutSegments(validEdl.map(createSegment));
+    setCurrentSegIndex(0);
   }, [setCutSegments]);
 
   const loadEdlFile = useCallback(async (path, type = 'csv') => {
@@ -1297,6 +1477,508 @@ const App = memo(() => {
       setWorking();
     }
   }, [resetState, working, createDummyVideo, loadEdlFile, getEdlFilePath, loadCutSegments, enableAskForImportChapters, showUnsupportedFileMessage, autoLoadTimecode, outFormatLocked, showPreviewFileLoadedMessage]);
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // Batch task queue
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  const updateTask = useCallback((taskId, patchOrUpdater) => {
+    setTasks((prev) => prev.map((t) => {
+      if (t.id !== taskId) return t;
+      const patch = typeof patchOrUpdater === 'function' ? patchOrUpdater(t) : patchOrUpdater;
+      return { ...t, ...patch };
+    }));
+  }, []);
+
+  // Rename a queued file for display and export naming only (the file on disk is untouched).
+  // An empty name or the original name clears the customization.
+  const renameTask = useCallback((taskId, rawName) => {
+    updateTask(taskId, (t) => {
+      const originalBase = getTaskBaseName({ ...t, displayName: undefined });
+      // Keep the name safe for Windows/POSIX file systems; collapse whitespace
+      const cleaned = (rawName || '')
+        // eslint-disable-next-line no-control-regex
+        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/^\.+|\.+$/g, '')
+        .slice(0, 120);
+      return { displayName: (!cleaned || cleaned === originalBase) ? undefined : cleaned };
+    });
+  }, [updateTask]);
+
+  // Snapshot the current editor state back into its task (if a file is open)
+  const captureCurrentTask = useCallback(() => {
+    if (!filePath || !activeTaskId) return null;
+    const snapshot = captureTaskFromState({
+      id: activeTaskId,
+      filePath,
+      customOutDir,
+      duration,
+      fileFormat,
+      detectedFileFormat,
+      fileFormatData,
+      mainStreams,
+      mainVideoStream,
+      mainAudioStream,
+      detectedFps,
+      previewFilePath,
+      usingDummyVideo,
+      cutSegments,
+      disabledSegmentIds,
+      copyStreamIdsByFile,
+      externalStreamFiles,
+      customTagsByFile,
+      customTagsByStreamId,
+      rotation,
+      startTimeOffset,
+    });
+    return snapshot;
+  }, [activeTaskId, copyStreamIdsByFile, customOutDir, cutSegments, detectedFileFormat, detectedFps, disabledSegmentIds, duration, externalStreamFiles, fileFormat, fileFormatData, filePath, mainAudioStream, mainStreams, mainVideoStream, previewFilePath, rotation, startTimeOffset, usingDummyVideo, customTagsByFile, customTagsByStreamId]);
+
+  // Push the current editor state into the tasks array (called before switching/removing)
+  const commitCurrentTask = useCallback(() => {
+    const snapshot = captureCurrentTask();
+    if (!snapshot) return;
+
+    setTasks((prev) => prev.map((t) => (t.id === snapshot.id ? mergeTaskSnapshot(t, snapshot) : t)));
+
+    // Persist EDL immediately so segments are never lost on task switch
+    if (autoSaveProjectFile) {
+      const edlPath = getEdlFilePath(snapshot.filePath);
+      if (edlPath && !isEqual(getCleanCutSegments(snapshot.cutSegments), getCleanCutSegments(createInitialCutSegments()))) {
+        saveCsv(edlPath, snapshot.cutSegments).catch((err) => console.error('Failed to save EDL on task switch', err));
+      }
+    }
+  }, [autoSaveProjectFile, captureCurrentTask, getEdlFilePath]);
+
+  // Keep the active task's snapshot in sync with live edits, so the queue row
+  // (segment count), the "export all" badge/counter, the unsaved-segments check
+  // and batch export all see the edits without having to switch tasks first.
+  useEffect(() => {
+    if (!activeTaskId || !filePath) return;
+    const existing = tasksRef.current.find((t) => t.id === activeTaskId);
+    if (!existing) return;
+    // The editor may still be showing the previous file while a task switch is
+    // being applied (React 17 does not batch updates outside event handlers),
+    // so never sync into a task whose file is not loaded in the editor yet.
+    if (existing.filePath !== filePath) return;
+    const snapshot = captureCurrentTask();
+    if (!snapshot) return;
+    if (isEqual(existing.cutSegments, snapshot.cutSegments)
+      && isEqual(existing.disabledSegmentIds, snapshot.disabledSegmentIds)
+      && existing.rotation === snapshot.rotation
+      && existing.startTimeOffset === snapshot.startTimeOffset
+      && existing.customOutDir === snapshot.customOutDir) {
+      return;
+    }
+    // Only merge the edit-related fields: metadata/status/export result of the
+    // task must not be clobbered by a partially hydrated editor state.
+    setTasks((prev) => prev.map((t) => {
+      if (t.id !== activeTaskId || t.filePath !== filePath) return t;
+      const wasExported = t.status === TASK_STATUS.DONE || t.status === TASK_STATUS.FAILED;
+      return {
+        ...t,
+        cutSegments: snapshot.cutSegments,
+        cutSegmentsHistory: snapshot.cutSegmentsHistory,
+        disabledSegmentIds: snapshot.disabledSegmentIds,
+        rotation: snapshot.rotation,
+        startTimeOffset: snapshot.startTimeOffset,
+        customOutDir: snapshot.customOutDir,
+        // Editing a previously exported/failed task makes it ready to export again
+        status: wasExported ? TASK_STATUS.READY : t.status,
+        exportedAt: wasExported ? null : t.exportedAt,
+        outputFiles: wasExported ? [] : t.outputFiles,
+      };
+    }));
+  }, [activeTaskId, captureCurrentTask, filePath]);
+
+  // Hydrate the single-file editor state from a task.
+  // preserveEdits: keep the segments the user already edited while the probe was running
+  // (metadata-only refresh after ffprobe finishes).
+  const hydrateFromTask = useCallback((task, { preserveEdits = false } = {}) => {
+    setPreviewFilePath(task.previewFilePath);
+    setUsingDummyVideo(task.usingDummyVideo);
+    setDuration(task.duration);
+    setFileFormat(task.fileFormat);
+    setFileFormatData(task.fileFormatData);
+    setDetectedFileFormat(task.detectedFileFormat);
+    setDetectedFps(task.detectedFps);
+    setMainStreams(task.mainStreams);
+    setMainVideoStream(task.mainVideoStream);
+    setMainAudioStream(task.mainAudioStream);
+    setCopyStreamIdsByFile(task.copyStreamIdsForPath ? { [task.filePath]: task.copyStreamIdsForPath } : {});
+    setExternalStreamFiles(task.externalStreamFiles);
+    setCustomTagsByFile(task.customTagsByFile);
+    setCustomTagsByStreamId(task.customTagsByStreamId);
+    setRotation(task.rotation);
+    setStartTimeOffset(task.startTimeOffset);
+    if (!preserveEdits) {
+      setDisabledSegmentIds(task.disabledSegmentIds);
+      setCutSegments(task.cutSegments);
+      setCurrentSegIndex(0);
+    }
+    setFileNameTitle(task.filePath);
+    // This needs to be last, because it triggers <video> to load the video
+    setFilePath(task.filePath);
+    // All setters are stable; no deps needed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Probe one task's metadata (background, no editor state changes)
+  const probeTask = useCallback(async (task) => {
+    const fp = task.filePath;
+
+    updateTask(task.id, { status: TASK_STATUS.PROBING });
+
+    try {
+      const fd = await getFormatData(fp);
+      const ff = await getDefaultOutFormat(fp, fd);
+      if (!ff) {
+        updateTask(task.id, { status: TASK_STATUS.ERROR });
+        return undefined;
+      }
+
+      const { streams } = await getAllStreams(fp);
+
+      const videoStream = streams.find((stream) => stream.codec_type === 'video' && !isStreamThumbnail(stream));
+      const audioStream = streams.find((stream) => stream.codec_type === 'audio');
+
+      const shouldCopyStreamByDefault = (stream) => {
+        if (!defaultProcessedCodecTypes.includes(stream.codec_type)) return false;
+        if (isStreamThumbnail(stream) && videoStream) return false;
+        return true;
+      };
+
+      // Auto-load an existing EDL (project file) for this task, same as single-file load.
+      // Must be resolved BEFORE the task is marked READY, so the metadata refresh that
+      // follows a probe cannot overwrite the restored segments with the empty defaults.
+      let restoredCutSegments;
+      const openedFileEdlPath = getEdlFilePath(fp);
+      if (await exists(openedFileEdlPath)) {
+        const edl = await loadCsv(openedFileEdlPath);
+        const validEdl = edl.filter((row) => (
+          (row.start === undefined || row.end === undefined || row.start < row.end)
+          && (row.start === undefined || row.start >= 0)
+        ));
+        if (validEdl.length > 0) restoredCutSegments = validEdl.map(createSegment);
+      }
+
+      const readyPatch = {
+        status: TASK_STATUS.READY,
+        fileFormat: outFormatLocked || ff,
+        detectedFileFormat: ff,
+        fileFormatData: fd,
+        mainStreams: streams,
+        mainVideoStream: videoStream,
+        mainAudioStream: audioStream,
+        detectedFps: videoStream ? getStreamFps(videoStream) : undefined,
+        duration: isDurationValid(parseFloat(fd.duration)) ? parseFloat(fd.duration) : undefined,
+        copyStreamIdsForPath: fromPairs(streams.map((stream) => [
+          stream.index,
+          shouldCopyStreamByDefault(stream),
+        ])),
+        ...(restoredCutSegments ? { cutSegments: restoredCutSegments } : {}),
+      };
+
+      updateTask(task.id, readyPatch);
+
+      return { ...task, ...readyPatch };
+    } catch (err) {
+      logError({
+        category: 'probe',
+        message: err && err.message ? err.message : 'Failed to probe task',
+        error: err,
+        details: { filePath: fp },
+      });
+      console.error('Failed to probe task', fp, err);
+      updateTask(task.id, { status: TASK_STATUS.ERROR });
+      if (!isWindows || err.code !== 'ENOENT') showFfmpegFail(err);
+      return undefined;
+    }
+  }, [getEdlFilePath, outFormatLocked, updateTask]);
+
+  // Probe queue: max 4 concurrent ffprobe runs
+  const probeRunningRef = useRef(false);
+
+  const runProbeQueue = useCallback(async () => {
+    if (probeRunningRef.current) return;
+    probeRunningRef.current = true;
+
+    try {
+      while (probeQueueRef.current.length > 0) {
+        const batch = probeQueueRef.current.splice(0, 4);
+        // eslint-disable-next-line no-await-in-loop
+        await pMap(batch, async (task) => {
+          const probed = await probeTask(task);
+          // If the probed task is the active one, refresh the editor with its metadata
+          // (use the returned snapshot: tasksRef may still lag one render behind).
+          // Keep segments the user already set while ffprobe was running.
+          if (probed && task.id === activeTaskIdRef.current && probed.status === TASK_STATUS.READY) {
+            const hasUserEdits = hasSegmentsToExport({ cutSegments: cutSegmentsRef.current });
+            hydrateFromTask(probed, { preserveEdits: hasUserEdits });
+          }
+        }, { concurrency: batch.length });
+      }
+    } finally {
+      probeRunningRef.current = false;
+    }
+  }, [hydrateFromTask, probeTask]);
+
+  const enqueueProbe = useCallback((newTasks) => {
+    probeQueueRef.current.push(...newTasks);
+    runProbeQueue();
+  }, [runProbeQueue]);
+
+  // Activate a task: snapshot current editor state, then hydrate from the target task
+  const activateTask = useCallback((taskId) => {
+    const task = tasks.find((t) => t.id === taskId);
+    // Exported/failed tasks stay in the queue and must remain inspectable
+    if (!task || ![TASK_STATUS.READY, TASK_STATUS.DONE, TASK_STATUS.FAILED].includes(task.status)) return;
+
+    commitCurrentTask();
+
+    // Keep the editor snapshot of the previously active task fresh, but never
+    // downgrade a task that was not edited (see mergeTaskSnapshot).
+    const previousSnapshot = activeTaskId && activeTaskId !== taskId ? captureCurrentTask() : undefined;
+    setTasks((prev) => prev.map((t) => {
+      if (t.id === taskId) return t;
+      return t.id === activeTaskId && previousSnapshot ? mergeTaskSnapshot(t, previousSnapshot) : t;
+    }));
+
+    setActiveTaskId(taskId);
+    hydrateFromTask(task);
+
+    // Lazy preview generation for the activated task (only if not natively supported)
+    if (!task.previewFilePath && !doesPlayerSupportFile(task.mainStreams) && task.duration != null) {
+      const html5ifiedDummyPath = getOutPath(task.customOutDir, task.filePath, `${html5ifiedPrefix}${html5dummySuffix}.mkv`);
+      setWorking(i18n.t('Converting to supported format'));
+      html5ifyDummy({ filePath: task.filePath, outPath: html5ifiedDummyPath })
+        .then(() => {
+          updateTask(taskId, { previewFilePath: html5ifiedDummyPath, usingDummyVideo: true });
+          setPreviewFilePath(html5ifiedDummyPath);
+          setUsingDummyVideo(true);
+        })
+        .catch((err) => {
+          console.error('Failed to create preview file', err);
+          showPlaybackFailedMessage();
+        })
+        .finally(() => setWorking());
+    }
+  }, [activeTaskId, commitCurrentTask, html5ifyDummy, hydrateFromTask, tasks, updateTask]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Remove a task from the queue
+  const removeTask = useCallback((taskId) => {
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task) return;
+
+    const hasUnsaved = hasSegmentsToExport(task) && !task.exportedAt;
+
+    if (hasUnsaved && !window.confirm(i18n.t('This file has segments that are not exported. Remove it from the queue?'))) { // eslint-disable-line no-alert
+      return;
+    }
+
+    if (activeTaskId === taskId) {
+      commitCurrentTask();
+
+      // Hand the editor over to the next remaining task instead of dropping
+      // the user back into the empty state while other files are still queued.
+      const nextTask = tasks.find((t) => t.id !== taskId && t.status === TASK_STATUS.READY);
+      if (nextTask) {
+        setActiveTaskId(nextTask.id);
+        hydrateFromTask(nextTask);
+      } else {
+        setActiveTaskId(null);
+        resetState();
+      }
+    }
+
+    setTasks((prev) => prev.filter((t) => t.id !== taskId));
+  }, [activeTaskId, commitCurrentTask, hydrateFromTask, resetState, tasks]);
+
+  // Clear the whole task queue (asks for confirmation first). Files on disk are
+  // left untouched; only the in-app queue and the editor state are cleared.
+  const clearAllTasks = useCallback(async () => {
+    if (working) return;
+    const currentTasks = tasksRef.current;
+    if (currentTasks.length < 1) return;
+
+    const unsavedCount = currentTasks.filter((t) => hasSegmentsToExport(t) && !t.exportedAt).length;
+    const confirmed = await confirmClearTaskQueueDialog({ count: currentTasks.length, unsavedCount });
+    if (!confirmed) return;
+    // The queue may have changed while the dialog was open
+    if (tasksRef.current.length < 1) return;
+
+    // Cancel pending probes so they cannot repopulate the queue or editor later
+    probeQueueRef.current = [];
+    tasksRef.current = [];
+    activeTaskIdRef.current = null;
+    setTasks([]);
+    setActiveTaskId(null);
+    resetState();
+    toast.fire({ icon: 'info', title: i18n.t('Task queue cleared') });
+  }, [resetState, working]);
+
+  // Count segments eligible for export in a task (mirrors the single-file export
+  // rules, including "discard selected segments" / invert mode and disabled segments)
+  const countExportSegments = useCallback((task) => {
+    const durationSafe2 = isDurationValid(task.duration) ? task.duration : 1;
+    const apparent = task.cutSegments.map((seg) => ({
+      ...seg,
+      start: getSegApparentStart(seg),
+      end: seg.end !== undefined ? seg.end : durationSafe2,
+    }));
+    if (invertCutSegments) {
+      if (apparent.some((seg) => seg.start >= seg.end)) return [];
+      const inverted = invertSegments(sortSegments(apparent), durationSafe2) || [];
+      return inverted.map((seg) => ({ ...seg, segId: `${seg.start}-${seg.end}` }));
+    }
+    return apparent
+      .filter((seg) => seg.start < seg.end)
+      .filter((seg) => !task.disabledSegmentIds[seg.segId]);
+  }, [invertCutSegments]);
+
+  const exportAllBusyRef = useRef(false);
+
+  // Export all: batch export all ready tasks (each file handled one by one internally).
+  // If some of the videos about to be exported have never been cut at all, ask for
+  // confirmation once, with all of those file names listed together.
+  const exportAll = useCallback(async () => {
+    if (working || exportAllBusyRef.current) return;
+
+    // Take the live editor edits into account for the active task, so cutting the
+    // active video and immediately clicking "Export all" sees the new cut points.
+    const activeSnapshot = captureCurrentTask();
+    const currentTasks = activeSnapshot
+      ? tasks.map((t) => (t.id === activeSnapshot.id ? mergeTaskSnapshot(t, activeSnapshot) : t))
+      : tasks;
+
+    if (currentTasks.length < 1) {
+      errorToast(i18n.t('You need to open a media file first'));
+      return;
+    }
+
+    const exportableTasks = currentTasks
+      .filter((t) => t.status === TASK_STATUS.READY)
+      .map((t) => ({ ...t, outSegments: countExportSegments(t) }))
+      .filter((t) => t.outSegments.length > 0);
+
+    if (exportableTasks.length < 1) {
+      errorToast(i18n.t('No segments to export'));
+      return;
+    }
+
+    // Videos that have never been cut get one combined confirmation prompt
+    const uncutFileNames = getUncutTasks(exportableTasks).map(getTaskFileName);
+    if (uncutFileNames.length > 0) {
+      exportAllBusyRef.current = true;
+      let confirmed = false;
+      try {
+        confirmed = await confirmExportUncutVideosDialog(uncutFileNames);
+      } finally {
+        exportAllBusyRef.current = false;
+      }
+      if (!confirmed) return;
+    }
+
+    const totalSegs = exportableTasks.reduce((n, t) => n + t.outSegments.length, 0);
+    let doneSegs = 0;
+
+    setWorking(i18n.t('Exporting'));
+    setCutProgress(0);
+
+    const results = { ok: [], failed: [] };
+    // One export timestamp for the whole batch: every segment exported now shares it
+    const exportTimestamp = formatFileTimestamp();
+
+    for (const task of exportableTasks) { // eslint-disable-line no-restricted-syntax
+      updateTask(task.id, { status: TASK_STATUS.EXPORTING });
+
+      try {
+        const outDir = getOutDir(task.customOutDir, task.filePath);
+        const ext = getOutFileExtension({ isCustomFormatSelected: task.fileFormat !== task.detectedFileFormat, outFormat: task.fileFormat, filePath: task.filePath });
+
+        const segsToExport = task.outSegments;
+        const outSegFileNames = buildOutSegFileNames({
+          segments: segsToExport,
+          template: outSegTemplate || defaultOutSegTemplate,
+          baseName: getTaskBaseName(task),
+          ext,
+          timestamp: exportTimestamp,
+          outDir,
+        });
+
+        const copyFileStreamsTask = [{
+          path: task.filePath,
+          streamIds: Object.keys(task.copyStreamIdsForPath || {}).filter((index) => task.copyStreamIdsForPath[index]),
+        }].filter(({ streamIds }) => streamIds.length > 0);
+
+        const outFiles = await cutMultiple({ // eslint-disable-line no-await-in-loop
+          filePath: task.filePath,
+          outputDir: outDir,
+          outFormat: task.fileFormat,
+          videoDuration: task.duration,
+          rotation: task.rotation !== 360 ? task.rotation : undefined,
+          copyFileStreams: copyFileStreamsTask,
+          keyframeCut,
+          segments: segsToExport,
+          segmentsFileNames: outSegFileNames,
+          // eslint-disable-next-line no-loop-func
+          onProgress: (progress) => {
+            setCutProgress((doneSegs + progress * segsToExport.length) / totalSegs);
+          },
+          appendFfmpegCommandLog,
+          shortestFlag,
+          ffmpegExperimental,
+          preserveMovData,
+          movFastStart,
+          avoidNegativeTs,
+          customTagsByFile: {},
+          customTagsByStreamId: {},
+        });
+
+        updateTask(task.id, {
+          status: TASK_STATUS.DONE,
+          exportedAt: Date.now(),
+          outputFiles: outFiles,
+        });
+        results.ok.push(task);
+        doneSegs += segsToExport.length;
+        setCutProgress(doneSegs / totalSegs);
+      } catch (err) {
+        logError({
+          category: 'batch-export',
+          message: err && err.message ? err.message : 'Batch export failed',
+          error: err,
+          details: { filePath: task.filePath, segments: task.outSegments.length, exitCode: err && err.exitCode, stdout: err && err.stdout, stderr: err && err.stderr },
+        });
+        console.error('Batch export failed for', task.filePath, err);
+        updateTask(task.id, { status: TASK_STATUS.FAILED });
+        results.failed.push({ task, err });
+      }
+    }
+
+    setWorking();
+    setCutProgress();
+
+    if (results.failed.length === 0) {
+      if (!hideAllNotifications) {
+        toast.fire({
+          icon: 'success',
+          text: i18n.t('All {{ count }} files exported!', { count: results.ok.length }),
+          timer: 10000,
+        });
+      }
+    } else {
+      Swal.fire({
+        icon: 'warning',
+        title: i18n.t('Exported {{ okCount }} of {{ totalCount }} files', { okCount: results.ok.length, totalCount: exportableTasks.length }),
+        html: results.failed.map(({ task }) => `✕ ${task.filePath.split(/[\\/]/).pop()}`).join('<br>'),
+        confirmButtonText: i18n.t('OK'),
+        showCancelButton: false,
+      });
+    }
+  }, [working, tasks, captureCurrentTask, countExportSegments, cutMultiple, hideAllNotifications, outSegTemplate, keyframeCut, shortestFlag, ffmpegExperimental, preserveMovData, movFastStart, avoidNegativeTs, appendFfmpegCommandLog, updateTask]);
 
   const toggleHelp = useCallback(() => setHelpVisible(val => !val), []);
   const toggleSettings = useCallback(() => setSettingsVisible(val => !val), []);
@@ -1481,7 +2163,17 @@ const App = memo(() => {
     setCopyStreamIdsForPath(path, () => fromPairs(streams.map(({ index }) => [index, true])));
   }, [externalStreamFiles]);
 
-  const userOpenFiles = useCallback(async (filePathsRaw) => {
+  // Paths coming from Explorer, the native dialog, drag & drop and the command
+  // line use different separators / cases. Normalize before comparing so the
+  // same file can never be added to the task queue twice.
+  const queuePathKey = useCallback((p) => {
+    const normalized = pathNormalize(p);
+    return isWindows ? normalized.toLowerCase() : normalized;
+  }, []);
+
+  // activateFirst: an explicit "Open" / drop should show the opened file in the
+  // editor. "Import more" only appends to the queue and keeps the current file.
+  const userOpenFiles = useCallback(async (filePathsRaw, { activateFirst = true } = {}) => {
     console.log('userOpenFiles');
     console.log(filePathsRaw.join('\n'));
 
@@ -1489,42 +2181,77 @@ const App = memo(() => {
     const filePaths = filePathsRaw.map((path) => (pathIsAbsolute(path) ? path : pathResolve(path)));
 
     if (filePaths.length < 1) return;
-    if (filePaths.length > 1) {
-      showMergeDialog(filePaths, mergeFiles);
+
+    // Every opened file goes into the task queue (single file included), so files
+    // opened one after another accumulate instead of silently replacing each other
+    // and the queue panel / batch export are always available.
+    const newTasks = [];
+    const existingByPath = new Map(tasks.map((task) => [queuePathKey(task.filePath), task]));
+    const seen = new Set();
+    let firstDuplicate;
+
+    for (const fp of filePaths) { // eslint-disable-line no-restricted-syntax
+      const key = queuePathKey(fp);
+      if (seen.has(key) || existingByPath.has(key)) {
+        // Re-opening a file that is already queued should take the user to it,
+        // instead of looking as if the import did nothing.
+        if (!firstDuplicate) firstDuplicate = existingByPath.get(key) || tasks.find((t) => queuePathKey(t.filePath) === key);
+        seen.add(key);
+        continue; // eslint-disable-line no-continue
+      }
+      seen.add(key);
+
+      // Because Apple is being nazi about the ability to open "copy protected DVD files"
+      if (isMasBuild && /\.vob$/i.test(fp)) {
+        toast.fire({ icon: 'error', text: i18n.t('Unfortunately .vob files are not supported in the App Store version of LosslessCut due to Apple restrictions') });
+        continue; // eslint-disable-line no-continue
+      }
+
+      if (!(await exists(fp))) { // eslint-disable-line no-await-in-loop
+        errorToast(i18n.t('File not found'));
+        continue; // eslint-disable-line no-continue
+      }
+
+      if (!(await havePermissionToReadFile(fp))) { // eslint-disable-line no-await-in-loop
+        errorToast(i18n.t('You do not have permission to access this file'));
+        continue; // eslint-disable-line no-continue
+      }
+
+      const { newCustomOutDir, cancel } = await assureOutDirAccess(fp); // eslint-disable-line no-await-in-loop
+      if (cancel) continue; // eslint-disable-line no-continue
+
+      newTasks.push(createTask({ filePath: fp, customOutDir: newCustomOutDir }));
+    }
+
+    if (newTasks.length > 0) {
+      setTasks((prev) => [...prev, ...newTasks]);
+
+      // Show the first opened file in the editor. The probe queue refreshes its
+      // metadata via hydrateFromTask as soon as ffprobe finishes.
+      if (activateFirst || !activeTaskId) {
+        commitCurrentTask();
+        setActiveTaskId(newTasks[0].id);
+        hydrateFromTask(newTasks[0]);
+      }
+
+      enqueueProbe(newTasks);
       return;
     }
 
-    const firstFile = filePaths[0];
-
-    // Because Apple is being nazi about the ability to open "copy protected DVD files"
-    const disallowVob = isMasBuild;
-    if (disallowVob && /\.vob$/i.test(firstFile)) {
-      toast.fire({ icon: 'error', text: 'Unfortunately .vob files are not supported in the App Store version of LosslessCut due to Apple restrictions' });
-      return;
+    if (firstDuplicate) {
+      if (activateFirst && firstDuplicate.status === TASK_STATUS.READY && firstDuplicate.id !== activeTaskId) activateTask(firstDuplicate.id);
+      else if (activateFirst && firstDuplicate.status === TASK_STATUS.READY && firstDuplicate.id === activeTaskId) setTaskQueueCollapsed(false);
+      toast.fire({ icon: 'info', title: i18n.t('Already in the task queue') });
     }
+  }, [activeTaskId, activateTask, assureOutDirAccess, commitCurrentTask, enqueueProbe, hydrateFromTask, queuePathKey, tasks]);
 
-    if (!(await havePermissionToReadFile(firstFile))) {
-      errorToast(i18n.t('You do not have permission to access this file'));
-      return;
-    }
-
-    const { newCustomOutDir, cancel } = await assureOutDirAccess(firstFile);
-    if (cancel) return;
-
-    if (!isFileOpened) {
-      load({ filePath: firstFile, customOutDir: newCustomOutDir });
-      return;
-    }
-
-    const openFileResponse = enableAskForFileOpenAction ? await askForFileOpenAction() : 'open';
-
-    if (openFileResponse === 'open') {
-      load({ filePath: firstFile, customOutDir: newCustomOutDir });
-    } else if (openFileResponse === 'add') {
-      addStreamSourceFile(firstFile);
-      setStreamsSelectorShown(true);
-    }
-  }, [addStreamSourceFile, isFileOpened, load, mergeFiles, assureOutDirAccess, enableAskForFileOpenAction]);
+  // Top-bar "Open" button: identical to File ▸ Open (native dialog, multi-select,
+  // files are appended to the task queue).
+  const openMediaFiles = useCallback(async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'] });
+    if (canceled || !filePaths || filePaths.length < 1) return;
+    await userOpenFiles(filePaths);
+  }, [userOpenFiles]);
 
   const checkFileOpened = useCallback(() => {
     if (isFileOpened) return true;
@@ -1609,11 +2336,16 @@ const App = memo(() => {
     if (!error) return;
     if (!fileUri) return; // Probably MEDIA_ELEMENT_ERROR: Empty src attribute
 
+    logError({
+      category: 'video-error',
+      message: error.message || `Media element error ${error.code}`,
+      details: { code: error.code, filePath, fileUri, usingDummyVideo },
+    });
     console.error(error.message);
 
     function showToast() {
       console.log('Trying to create dummy');
-      if (!hideAllNotifications) toast.fire({ icon: 'info', text: 'This file is not natively supported. Creating a preview file...' });
+      if (!hideAllNotifications) toast.fire({ icon: 'info', text: i18n.t('This file is not natively supported. Creating a preview file...') });
     }
 
     const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
@@ -1779,7 +2511,6 @@ const App = memo(() => {
 
     const fileOpened = (event, filePaths) => { userOpenFiles(filePaths); };
     const showStreamsSelector = () => setStreamsSelectorShown(true);
-    const openSendReportDialog2 = () => { openSendReportDialogWithState(); };
     const closeFile2 = () => { closeFile(); };
 
     electron.ipcRenderer.on('file-opened', fileOpened);
@@ -1796,7 +2527,6 @@ const App = memo(() => {
     electron.ipcRenderer.on('openSettings', toggleSettings);
     electron.ipcRenderer.on('openAbout', openAbout);
     electron.ipcRenderer.on('batchConvertFriendlyFormat', batchConvertFriendlyFormat);
-    electron.ipcRenderer.on('openSendReportDialog', openSendReportDialog2);
     electron.ipcRenderer.on('clearSegments', clearSegments);
     electron.ipcRenderer.on('createNumSegments', createNumSegments2);
     electron.ipcRenderer.on('createFixedDurationSegments', createFixedDurationSegments2);
@@ -1818,7 +2548,6 @@ const App = memo(() => {
       electron.ipcRenderer.removeListener('openSettings', toggleSettings);
       electron.ipcRenderer.removeListener('openAbout', openAbout);
       electron.ipcRenderer.removeListener('batchConvertFriendlyFormat', batchConvertFriendlyFormat);
-      electron.ipcRenderer.removeListener('openSendReportDialog', openSendReportDialog2);
       electron.ipcRenderer.removeListener('clearSegments', clearSegments);
       electron.ipcRenderer.removeListener('createNumSegments', createNumSegments2);
       electron.ipcRenderer.removeListener('createFixedDurationSegments', createFixedDurationSegments2);
@@ -1827,7 +2556,7 @@ const App = memo(() => {
     };
   }, [
     mergeFiles, outputDir, filePath, customOutDir, startTimeOffset, html5ifyCurrentFile,
-    createDummyVideo, extractAllStreams, userOpenFiles, openSendReportDialogWithState,
+    createDummyVideo, extractAllStreams, userOpenFiles,
     loadEdlFile, cutSegments, apparentCutSegments, edlFilePath, toggleHelp, toggleSettings, assureOutDirAccess, html5ifyAndLoad, html5ify,
     loadCutSegments, duration, checkFileOpened, load, fileFormat, reorderSegsByStartTime, closeFile, clearSegments, fixInvalidDuration,
   ]);
@@ -1843,6 +2572,27 @@ const App = memo(() => {
     return () => document.body.removeEventListener('drop', onDrop);
   }, [onDrop]);
 
+  // Test hook: exposes internals for CDP-driven end-to-end tests (harmless in production)
+  useEffect(() => {
+    window.__lcTest = {
+      openFiles: userOpenFiles,
+      activateTask,
+      removeTask,
+      clearAllTasks,
+      renameTask,
+      exportAll,
+      addCutSegment,
+      setCutTime,
+      commitCurrentTask,
+      updateTask,
+      setCustomOutDir,
+      getTasks: () => tasks,
+      getActiveTaskId: () => activeTaskId,
+      getFilePath: () => filePath,
+      getDuration: () => duration,
+    };
+  }, [userOpenFiles, activateTask, removeTask, clearAllTasks, renameTask, exportAll, addCutSegment, setCutTime, commitCurrentTask, updateTask, tasks, activeTaskId, filePath, duration]);
+
 
   const commonFormatsMap = useMemo(() => fromPairs(commonFormats.map(format => [format, allOutFormats[format]])
     .filter(([f]) => f !== detectedFileFormat)), [detectedFileFormat]);
@@ -1856,9 +2606,9 @@ const App = memo(() => {
     ));
   }
 
-  const renderOutFmt = useCallback((props) => (
+  const renderOutFmt = useCallback((props = {}) => (
     // eslint-disable-next-line react/jsx-props-no-spreading
-    <Select value={fileFormat || ''} title={i18n.t('Output format')} onChange={withBlur(e => onOutputFormatUserChange(e.target.value))} {...props}>
+    <select className="md-select" value={fileFormat || ''} title={i18n.t('Output format')} onChange={withBlur(e => onOutputFormatUserChange(e.target.value))} style={{ maxWidth: 170 }} {...props}>
       <option key="disabled1" value="" disabled>{i18n.t('Format')}</option>
 
       {detectedFileFormat && (
@@ -1872,18 +2622,14 @@ const App = memo(() => {
 
       <option key="disabled3" value="" disabled>--- {i18n.t('All formats:')} ---</option>
       {renderFormatOptions(otherFormatsMap)}
-    </Select>
+    </select>
   ), [commonFormatsMap, detectedFileFormat, fileFormat, otherFormatsMap, onOutputFormatUserChange]);
 
-  const renderCaptureFormatButton = useCallback((props) => (
-    <Button
-      title={i18n.t('Capture frame format')}
-      onClick={withBlur(toggleCaptureFormat)}
-      // eslint-disable-next-line react/jsx-props-no-spreading
-      {...props}
-    >
+  const renderCaptureFormatButton = useCallback((props = {}) => (
+    // eslint-disable-next-line react/jsx-props-no-spreading
+    <Chip onClick={withBlur(toggleCaptureFormat)} title={i18n.t('Capture frame format')} small {...props}>
       {captureFormat}
-    </Button>
+    </Chip>
   ), [captureFormat, toggleCaptureFormat]);
 
   const AutoExportToggler = useCallback(() => (
@@ -1936,16 +2682,12 @@ const App = memo(() => {
   ), [changeOutDir, customOutDir, keyframeCut, setKeyframeCut, invertCutSegments, setInvertCutSegments, autoSaveProjectFile, setAutoSaveProjectFile, timecodeShowFrames, setTimecodeShowFrames, askBeforeClose, setAskBeforeClose, enableAskForImportChapters, setEnableAskForImportChapters, enableAskForFileOpenAction, setEnableAskForFileOpenAction, ffmpegExperimental, setFfmpegExperimental, invertTimelineScroll, setInvertTimelineScroll, language, setLanguage, hideNotifications, setHideNotifications, autoLoadTimecode, setAutoLoadTimecode, AutoExportToggler, renderCaptureFormatButton, onTunerRequested, enableTransferTimestamps, setEnableTransferTimestamps]);
 
   useEffect(() => {
-    if (!isStoreBuild) loadMifiLink().then(setMifiLink);
-  }, []);
-
-  useEffect(() => {
     // Testing:
     // if (isDev) load({ filePath: '/Users/mifi/Downloads/inp.MOV', customOutDir });
   }, []);
 
   // TODO fastest-audio shows as muted
-  const VolumeIcon = muted || usingDummyVideo ? FaVolumeMute : FaVolumeUp;
+  const VolumeIcon = muted || usingDummyVideo ? VolumeOff : VolumeUp;
 
   useEffect(() => {
     const keyScrollPreventer = (e) => {
@@ -1961,7 +2703,38 @@ const App = memo(() => {
 
   const sideBarWidth = showSideBar && isFileOpened ? 200 : 0;
 
-  const bottomBarHeight = 96 + ((hasAudio && waveformEnabled) || (hasVideo && thumbnailsEnabled) ? timelineHeight : 0);
+  const bottomBarHeight = timelineTopPad + timelineHeight + controlsRowHeight + controlsExtraHeight + menuRowHeight
+    + ((hasAudio && waveformEnabled) || (hasVideo && thumbnailsEnabled) ? timelineHeight : 0);
+
+  useEffect(() => {
+    const el = menuRowRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    let raf;
+    const measure = () => setMenuRowWidth((prev) => (prev === el.offsetWidth ? prev : el.offsetWidth));
+    measure();
+    // Defer observer callbacks to the next frame: updating state synchronously inside
+    // the callback triggers "ResizeObserver loop limit exceeded" window errors.
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measure);
+    });
+    observer.observe(el);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+    };
+  }, []);
+
+  // Bottom menu row density tiers (measured available width, i.e. window width minus the
+  // 230px task queue when it is open). Required widths with 2+ ready tasks:
+  //   normal  : ~700px (EN, with the two labelled export buttons)
+  //   compact : ~620px (small buttons, tighter gaps)         -> < 720
+  //   ultra   : ~515px (also drop zoom / capture-format chip) -> < 640
+  //   micro   : ~440px (also drop rotate / capture / export-options buttons) -> < 540
+  // At the minimum window width 720 with the queue open the row is ~474px → micro.
+  const menuRowCompact = menuRowWidth > 0 && menuRowWidth < 720;
+  const menuRowUltra = menuRowWidth > 0 && menuRowWidth < 640;
+  const menuRowMicro = menuRowWidth > 0 && menuRowWidth < 540;
 
   const thumbnailsSorted = useMemo(() => sortBy(thumbnails, thumbnail => thumbnail.time), [thumbnails]);
 
@@ -2008,14 +2781,19 @@ const App = memo(() => {
 
   return (
     <div>
-      <div className="no-user-select" style={{ background: controlsBackground, height: topBarHeight, display: 'flex', alignItems: 'center', padding: '0 5px', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <SideSheet
-          width={700}
-          containerProps={{ style: { maxWidth: '100%' } }}
-          position={Position.LEFT}
-          isShown={streamsSelectorShown}
-          onCloseComplete={() => setStreamsSelectorShown(false)}
-        >
+      <div
+        className="no-user-select"
+        style={{
+          background: theme.surfaceContainer,
+          height: topBarHeight,
+          display: 'flex',
+          alignItems: 'center',
+          padding: '0 6px 0 12px',
+          borderBottom: `1px solid ${theme.outlineVariant}`,
+          boxSizing: 'border-box',
+        }}
+      >
+        <Sheet visible={streamsSelectorShown} onClosePress={() => setStreamsSelectorShown(false)} title={i18n.t('Tracks')} maxWidth={1040}>
           <StreamsSelector
             mainFilePath={filePath}
             mainFileFormatData={fileFormatData}
@@ -2038,18 +2816,15 @@ const App = memo(() => {
             customTagsByStreamId={customTagsByStreamId}
             setCustomTagsByStreamId={setCustomTagsByStreamId}
           />
-        </SideSheet>
+        </Sheet>
 
         <TopMenu
           filePath={filePath}
           height={topBarHeight}
           copyAnyAudioTrack={copyAnyAudioTrack}
           toggleStripAudio={toggleStripAudio}
-          customOutDir={customOutDir}
-          changeOutDir={changeOutDir}
           isCustomFormatSelected={isCustomFormatSelected}
           renderOutFmt={renderOutFmt}
-          toggleHelp={toggleHelp}
           toggleSettings={toggleSettings}
           numStreamsToCopy={numStreamsToCopy}
           numStreamsTotal={numStreamsTotal}
@@ -2062,10 +2837,14 @@ const App = memo(() => {
           outFormatLocked={outFormatLocked}
           onOutFormatLockedClick={onOutFormatLockedClick}
           simpleMode={simpleMode}
+          language={uiLanguage}
+          onChangeLanguage={setLanguage}
+          openFiles={openMediaFiles}
+          cleanupFiles={cleanupFiles}
         />
       </div>
 
-      {!isFileOpened && <NoFileLoaded topBarHeight={topBarHeight} bottomBarHeight={bottomBarHeight} mifiLink={mifiLink} toggleHelp={toggleHelp} currentCutSeg={currentCutSeg} simpleMode={simpleMode} toggleSimpleMode={toggleSimpleMode} />}
+      {!isFileOpened && <NoFileLoaded topBarHeight={topBarHeight} bottomBarHeight={bottomBarHeight} toggleHelp={toggleHelp} currentCutSeg={currentCutSeg} simpleMode={simpleMode} toggleSimpleMode={toggleSimpleMode} />}
 
       <AnimatePresence>
         {working && (
@@ -2074,42 +2853,86 @@ const App = memo(() => {
           }}
           >
             <motion.div
-              style={{ background: primaryColor, boxShadow: `${primaryColor} 0px 0px 20px 25px`, borderRadius: 20, paddingBottom: 15, color: 'white', textAlign: 'center', fontSize: 14 }}
-              initial={{ opacity: 0, scale: 0 }}
+              data-testid="working-overlay"
+              role="status"
+              aria-live="polite"
+              aria-label={working}
+              style={{
+                background: theme.surfaceContainerHigh,
+                border: `1px solid ${theme.outlineVariant}`,
+                boxShadow: elevation[3],
+                borderRadius: metrics.dialogRadius,
+                padding: `${space.xl}px ${space.xxl}px`,
+                color: theme.onSurface,
+                textAlign: 'center',
+                minWidth: 240,
+                boxSizing: 'border-box',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+              }}
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0 }}
+              exit={{ opacity: 0, scale: 0.96 }}
             >
-              <div style={{ width: 150, height: 150 }}>
+              {/* The animation JSON is authored on an 800×600 canvas whose visible art
+                  only spans x 231..574 / y 207..462; the cropped 4:3 viewBox (centred
+                  on the art) fills this 4:3 slot, so the glyph neither floats tiny in
+                  the mostly-empty canvas nor gets pushed off the card axis. */}
+              <div
+                data-testid="working-icon"
+                style={{ width: workingIconSize.width, height: workingIconSize.height, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+              >
                 <Lottie
                   options={{ loop: true, autoplay: true, animationData: loadingLottie }}
+                  rendererSettings={workingIconRendererSettings}
                   loop
                   animationData={loadingLottie}
                   play
-                  style={{ width: '170%', height: '130%', marginLeft: '-35%', marginTop: '-29%', pointerEvents: 'none' }}
+                  style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
                 />
               </div>
 
-              <div style={{ marginTop: 10, width: 150 }}>
-                {working}...
+              <div data-testid="working-label" style={{ ...typography.titleMedium, marginTop: space.md, color: theme.onSurface }}>
+                {`${working}…`}
               </div>
 
               {(cutProgress != null) && (
-                <div style={{ marginTop: 10 }}>
-                  {`${(cutProgress * 100).toFixed(1)} %`}
-                </div>
+                <>
+                  <div
+                    data-testid="working-progress-track"
+                    style={{ width: '100%', height: 4, marginTop: space.md, borderRadius: 2, background: theme.surfaceContainerHighest, overflow: 'hidden' }}
+                  >
+                    <div
+                      style={{
+                        width: `${Math.max(0, Math.min(100, cutProgress * 100))}%`,
+                        height: '100%',
+                        borderRadius: 2,
+                        background: theme.primary,
+                        transition: 'width 120ms linear',
+                      }}
+                    />
+                  </div>
+                  <div
+                    data-testid="working-percent"
+                    style={{ ...typography.labelMedium, marginTop: space.sm, fontVariantNumeric: 'tabular-nums', color: theme.onSurfaceVariant }}
+                  >
+                    {`${(cutProgress * 100).toFixed(1)}%`}
+                  </div>
+                </>
               )}
             </motion.div>
           </div>
         )}
       </AnimatePresence>
 
-      <div className="no-user-select" style={{ position: 'absolute', top: topBarHeight, left: 0, right: sideBarWidth, bottom: bottomBarHeight, visibility: !isFileOpened ? 'hidden' : undefined }} onWheel={onTimelineWheel}>
+      <div className="no-user-select" style={{ position: 'absolute', top: topBarHeight, left: queueWidth, right: sideBarWidth, bottom: bottomBarHeight, visibility: !isFileOpened ? 'hidden' : undefined, background: '#000', overflow: 'hidden' }} onWheel={onTimelineWheel}>
         {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
         <video
           muted={muted}
           ref={videoRef}
           style={videoStyle}
-          src={fileUri}
+          src={fileUri || undefined}
           onPlay={onSartPlaying}
           onPause={onStopPlaying}
           onDurationChange={onDurationChange}
@@ -2121,12 +2944,23 @@ const App = memo(() => {
       </div>
 
       {isRotationSet && !hideCanvasPreview && (
-        <div style={{
-          position: 'absolute', top: topBarHeight, marginTop: '1em', marginRight: '1em', right: sideBarWidth, color: 'white',
-        }}
+        <div
+          style={{
+            position: 'absolute',
+            top: topBarHeight + 8,
+            right: sideBarWidth + 8,
+            display: 'flex',
+            alignItems: 'center',
+            padding: '2px 4px 2px 10px',
+            background: 'rgba(13, 20, 24, 0.82)',
+            border: `1px solid ${theme.outlineVariant}`,
+            borderRadius: 999,
+            color: theme.onSurfaceVariant,
+            fontSize: 12,
+          }}
         >
           {t('Rotation preview')}
-          {!canvasPlayerRequired && <FaWindowClose role="button" style={{ cursor: 'pointer', verticalAlign: 'middle', padding: 10 }} onClick={() => setHideCanvasPreview(true)} />}
+          {!canvasPlayerRequired && <IconButton icon={Close} size={16} small onClick={() => setHideCanvasPreview(true)} title={t('Close')} />}
         </div>
       )}
 
@@ -2135,24 +2969,35 @@ const App = memo(() => {
           <div
             className="no-user-select"
             style={{
-              position: 'absolute', right: sideBarWidth, bottom: bottomBarHeight, color: 'rgba(255,255,255,0.7)',
+              position: 'absolute',
+              right: sideBarWidth + 8,
+              bottom: bottomBarHeight + 8,
+              display: 'flex',
+              alignItems: 'center',
+              padding: 2,
+              background: 'rgba(13, 20, 24, 0.72)',
+              borderRadius: 999,
+              border: `1px solid ${theme.outlineVariant}`,
             }}
           >
-            <VolumeIcon
-              title={t('Mute preview? (will not affect output)')}
-              size={30}
-              role="button"
-              style={{ margin: '0 10px 10px 10px' }}
+            <IconButton
+              icon={VolumeIcon}
+              size={18}
+              small
+              tonal
               onClick={toggleMute}
+              title={t('Mute preview? (will not affect output)')}
             />
 
             {!showSideBar && (
-              <FaAngleLeft
-                title={t('Show sidebar')}
-                size={30}
-                role="button"
-                style={{ margin: '0 10px 10px 10px' }}
+              <IconButton
+                icon={PanelRight}
+                size={18}
+                small
+                tonal
                 onClick={toggleSideBar}
+                title={t('Show sidebar')}
+                style={{ marginLeft: 2 }}
               />
             )}
           </div>
@@ -2160,7 +3005,7 @@ const App = memo(() => {
           <AnimatePresence>
             {showSideBar && (
               <motion.div
-                style={{ position: 'absolute', width: sideBarWidth, right: 0, bottom: bottomBarHeight, top: topBarHeight, background: controlsBackground, color: 'rgba(255,255,255,0.7)', display: 'flex', flexDirection: 'column' }}
+                style={{ position: 'absolute', width: sideBarWidth, right: 0, bottom: bottomBarHeight, top: topBarHeight, background: theme.surfaceContainerLow, borderLeft: `1px solid ${theme.outlineVariant}`, color: theme.onSurface, display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}
                 initial={{ x: sideBarWidth }}
                 animate={{ x: 0 }}
                 exit={{ x: sideBarWidth }}
@@ -2198,9 +3043,29 @@ const App = memo(() => {
         </>
       )}
 
+      <TaskQueue
+        tasks={tasks}
+        activeTaskId={activeTaskId}
+        onActivate={activateTask}
+        onRemove={removeTask}
+        onRename={renameTask}
+        onClearAll={clearAllTasks}
+        onImportMore={async () => {
+          const { canceled, filePaths } = await dialog.showOpenDialog({
+            properties: ['openFile', 'multiSelections'],
+            title: i18n.t('Import media files into the task queue'),
+          });
+          if (canceled || filePaths.length < 1) return;
+          userOpenFiles(filePaths, { activateFirst: false });
+        }}
+        visible={taskQueueVisible}
+        collapsed={taskQueueCollapsed}
+        onToggleCollapsed={setTaskQueueCollapsed}
+      />
+
       <motion.div
         className="no-user-select"
-        style={{ background: controlsBackground, position: 'absolute', left: 0, right: 0, bottom: 0, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}
+        style={{ background: theme.surfaceContainer, borderTop: `1px solid ${theme.outlineVariant}`, boxSizing: 'border-box', position: 'absolute', left: queueWidth, right: 0, bottom: 0, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}
         animate={{ height: bottomBarHeight }}
       >
         <Timeline
@@ -2261,17 +3126,22 @@ const App = memo(() => {
           keyframesEnabled={keyframesEnabled}
           toggleKeyframesEnabled={toggleKeyframesEnabled}
           simpleMode={simpleMode}
+          onExtraHeightChange={setControlsExtraHeight}
         />
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', height: 36 }}>
+        <div ref={menuRowRef} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: menuRowHeight, padding: `0 ${menuRowPadding}px ${menuRowBottomPad}px`, boxSizing: 'border-box' }}>
           <LeftMenu
             zoom={zoom}
             setZoom={setZoom}
+            comfortZoom={comfortZoom}
             invertCutSegments={invertCutSegments}
             setInvertCutSegments={setInvertCutSegments}
             toggleComfortZoom={toggleComfortZoom}
             simpleMode={simpleMode}
             toggleSimpleMode={toggleSimpleMode}
+            compact={menuRowCompact}
+            ultra={menuRowUltra}
+            micro={menuRowMicro}
           />
 
           <RightMenu
@@ -2280,15 +3150,21 @@ const App = memo(() => {
             rotation={rotation}
             areWeCutting={areWeCutting}
             autoMerge={autoMerge}
+            customOutDir={customOutDir}
+            changeOutDir={changeOutDir}
             increaseRotation={increaseRotation}
-            cleanupFiles={cleanupFiles}
             renderCaptureFormatButton={renderCaptureFormatButton}
             capture={capture}
             onExportPress={onExportPress}
+            onExportAllPress={exportAll}
+            batchExportCount={tasks.filter((task) => task.status === TASK_STATUS.READY && countExportSegments(task).length > 0).length}
             enabledOutSegments={enabledOutSegments}
             exportConfirmEnabled={exportConfirmEnabled}
             toggleExportConfirmEnabled={toggleExportConfirmEnabled}
             simpleMode={simpleMode}
+            compact={menuRowCompact}
+            ultra={menuRowUltra}
+            micro={menuRowMicro}
           />
         </div>
       </motion.div>

@@ -16,7 +16,6 @@ In order to make it easier for me to help you, I ask that you please try these t
 **Share information to help me understand**
 - If you have an issue cutting a particular file, please also share the file, if possible. (or mail a link to finstaden@gmail.com if private.) Also please try to cut it with the ffmpeg command line directly.
 - If you have a problem or an unexpected bug or crash, please open developer tools after starting LosslessCut and before doing the failing operation. Then share the output from the javascript Console. (Menu: Tools > Toggle Developer Tools)
-- Please provide the error report if you got one (Menu: Help -> Report an error)
 
 **Describe the bug**
 A clear and concise description of what the bug is.

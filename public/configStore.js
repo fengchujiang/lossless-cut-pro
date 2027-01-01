@@ -23,6 +23,7 @@ const defaults = {
   muted: false,
   autoSaveProjectFile: true,
   wheelSensitivity: 0.2,
+  invertTimelineScroll: false,
   language: undefined,
   ffmpegExperimental: false,
   preserveMovData: false,
@@ -38,6 +39,7 @@ const defaults = {
   keyboardNormalSeekSpeed: 1,
   enableTransferTimestamps: true,
   outFormatLocked: undefined,
+  batchExportConcurrency: 2,
 };
 
 // For portable app: https://github.com/mifi/lossless-cut/issues/645

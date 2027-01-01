@@ -47,8 +47,9 @@ function useFfmpegOperations({ filePath, enableTransferTimestamps }) {
 
   // const cut = useCallback(, [filePath, optionalTransferTimestamps]);
 
+  // NOTE: filePath is passed explicitly so the same hook can export multiple different files (batch mode)
   const cutMultiple = useCallback(async ({
-    outputDir, segments, segmentsFileNames, videoDuration, rotation,
+    filePath: filePathArg, outputDir, segments, segmentsFileNames, videoDuration, rotation,
     onProgress: onTotalProgress, keyframeCut, copyFileStreams, outFormat,
     appendFfmpegCommandLog, shortestFlag, ffmpegExperimental, preserveMovData, movFastStart, avoidNegativeTs,
     customTagsByFile, customTagsByStreamId,
@@ -98,7 +99,7 @@ function useFfmpegOperations({ filePath, enableTransferTimestamps }) {
 
       const customTagsArgs = [
         // We only support editing main file metadata for now
-        ...flatMap(Object.entries(customTagsByFile[filePath] || []), ([key, value]) => ['-metadata', `${key}=${value}`]),
+        ...flatMap(Object.entries(customTagsByFile[filePathArg] || []), ([key, value]) => ['-metadata', `${key}=${value}`]),
 
         // The structure is deep! Example: { 'file.mp4': { 0: { tag_name: 'Tag Value' } } }
         ...flatMapDeep(
@@ -149,10 +150,18 @@ function useFfmpegOperations({ filePath, enableTransferTimestamps }) {
       const ffmpegPath = getFfmpegPath();
       const process = execa(ffmpegPath, ffmpegArgs);
       handleProgress(process, cutDuration, onProgress);
-      const result = await process;
+      let result;
+      try {
+        result = await process;
+      } catch (err) {
+        // ffmpeg may have created a partial/empty output file before failing;
+        // don't leave a broken file behind that looks like a successful export.
+        await fs.unlink(outPath).catch(() => {});
+        throw err;
+      }
       console.log(result.stdout);
 
-      await optionalTransferTimestamps(filePath, outPath);
+      await optionalTransferTimestamps(filePathArg, outPath);
     }
 
     console.log('customTagsByFile', customTagsByFile);
@@ -179,7 +188,7 @@ function useFfmpegOperations({ filePath, enableTransferTimestamps }) {
     }
 
     return outFiles;
-  }, [filePath, optionalTransferTimestamps]);
+  }, [optionalTransferTimestamps]);
 
   const mergeFiles = useCallback(async ({ paths, outDir, outPath, allStreams, outFormat, ffmpegExperimental, onProgress = () => {}, preserveMovData, movFastStart, chapters, preserveMetadataOnMerge }) => {
     console.log('Merging files', { paths }, 'to', outPath);
@@ -259,6 +268,7 @@ function useFfmpegOperations({ filePath, enableTransferTimestamps }) {
 
     await mergeFiles({ paths: segmentPaths, outDir, outPath, outFormat, allStreams: true, ffmpegExperimental, onProgress, preserveMovData, movFastStart, chapters, preserveMetadataOnMerge });
     if (autoDeleteMergedSegments) await pMap(segmentPaths, path => fs.unlink(path), { concurrency: 5 });
+    return outPath;
   }, [filePath, mergeFiles]);
 
   const html5ify = useCallback(async ({ filePath: specificFilePath, outPath, video, audio, onProgress }) => {

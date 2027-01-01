@@ -3,10 +3,9 @@ const isDev = require('electron-is-dev');
 const unhandled = require('electron-unhandled');
 const i18n = require('i18next');
 
+const errorLog = require('./errorLog');
 const menu = require('./menu');
 const configStore = require('./configStore');
-
-const { checkNewVersion } = require('./update-checker');
 
 require('./i18n');
 
@@ -18,9 +17,16 @@ app.allowRendererProcessReuse = true;
 
 unhandled({
   showDialog: true,
+  // Route through the hooked console.error so uncaught main-process errors and
+  // unhandled promise rejections also land in logs/error-YYYY-MM-DD.log
+  logger: (error) => console.error(error),
 });
 
 app.name = 'LosslessCut';
+
+app.on('gpu-process-crashed', (event, killed) => {
+  errorLog.logMain({ category: 'gpu-process-crashed', message: 'GPU process crashed', details: { killed } });
+});
 
 // Keep a global reference of the window object, if you don't, the window will
 // be closed automatically when the JavaScript object is garbage collected.
@@ -28,7 +34,6 @@ let mainWindow;
 
 let askBeforeClose = false;
 let rendererReady = false;
-let newVersion;
 
 const openFiles = (paths) => mainWindow.webContents.send('file-opened', paths);
 const openFile = (path) => openFiles([path]);
@@ -36,6 +41,13 @@ const openFile = (path) => openFiles([path]);
 function createWindow() {
   mainWindow = new BrowserWindow({
     darkTheme: true,
+    width: 800,
+    height: 600,
+    // Below this the bottom bar (timeline controls + menu row) can no longer fit
+    // all of its buttons even in its most compact tier, also with the task queue
+    // drawer open (~476px left for the bar), so the window must not go smaller.
+    minWidth: 720,
+    minHeight: 480,
     webPreferences: {
       enableRemoteModule: true,
       contextIsolation: false,
@@ -52,6 +64,25 @@ function createWindow() {
   // Open the DevTools.
   // mainWindow.webContents.openDevTools()
 
+  // Crash / unresponsive / load-failure events of the renderer are recorded in
+  // logs/error-YYYY-MM-DD.log so they can be diagnosed after the fact.
+  mainWindow.webContents.on('render-process-gone', (event, details) => {
+    errorLog.logMain({ category: 'render-process-gone', message: 'Renderer process is gone', details });
+  });
+  mainWindow.webContents.on('unresponsive', () => {
+    errorLog.logMain({ level: 'warn', category: 'unresponsive', message: 'Window became unresponsive' });
+  });
+  mainWindow.webContents.on('responsive', () => {
+    errorLog.logMain({ level: 'info', category: 'responsive', message: 'Window became responsive again' });
+  });
+  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    errorLog.logMain({
+      category: 'did-fail-load',
+      message: 'Page failed to load',
+      details: { errorCode, errorDescription, validatedURL, isMainFrame },
+    });
+  });
+
   // Emitted when the window is closed.
   mainWindow.on('closed', () => {
     // Dereference the window object, usually you would store windows
@@ -66,7 +97,7 @@ function createWindow() {
 
     const choice = electron.dialog.showMessageBoxSync(mainWindow, {
       type: 'question',
-      buttons: ['Yes', 'No'],
+      buttons: [i18n.t('Yes'), i18n.t('No')],
       title: i18n.t('Confirm quit'),
       message: i18n.t('Are you sure you want to quit?'),
     });
@@ -77,13 +108,17 @@ function createWindow() {
 }
 
 function updateMenu() {
-  menu(app, mainWindow, newVersion);
+  menu(app, mainWindow);
 }
 
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.on('ready', async () => {
+  // Resolve the log folder, drop files older than 30 days and write the
+  // session-start marker before anything else can fail.
+  errorLog.init();
+
   // https://github.com/electron/electron/issues/23757
   // https://github.com/electron/electron/pull/28489
   // TODO I think this can be removed when we are on electron 12 or 14
@@ -96,28 +131,17 @@ app.on('ready', async () => {
 
   await configStore.init();
 
-  if (isDev) {
-    const { default: installExtension, REACT_DEVELOPER_TOOLS } = require('electron-devtools-installer'); // eslint-disable-line global-require,import/no-extraneous-dependencies
-
-    installExtension(REACT_DEVELOPER_TOOLS)
-      .then(name => console.log(`Added Extension: ${name}`))
-      .catch(err => console.log('An error occurred: ', err));
-  }
-
-
   createWindow();
   updateMenu();
-
-  if (!process.windowsStore && !process.mas) {
-    newVersion = await checkNewVersion();
-    // newVersion = '1.2.3';
-    if (newVersion) updateMenu();
-  }
 });
 
 // Quit when all windows are closed.
 app.on('window-all-closed', () => {
   app.quit();
+});
+
+app.on('will-quit', () => {
+  errorLog.logMain({ level: 'info', category: 'session-end', message: 'App quitting' });
 });
 
 app.on('activate', () => {
@@ -152,6 +176,10 @@ electron.ipcMain.on('renderer-ready', () => {
 app.on('open-file', (event, path) => {
   if (rendererReady) openFile(path);
   else openFileInitial = path;
+});
+
+electron.ipcMain.on('log-error', (e, payload) => {
+  errorLog.logRenderer(payload);
 });
 
 electron.ipcMain.on('setAskBeforeClose', (e, val) => {

@@ -57,9 +57,15 @@ export function invertSegments(sortedCutSegments, duration) {
 
   sortedCutSegments.forEach((cutSegment, i) => {
     if (i === 0) return;
+    const gapStart = sortedCutSegments[i - 1].end;
+    const gapEnd = cutSegment.start;
+    // Adjacent (or touching) segments leave no area between them. Pushing an
+    // empty gap here would show a 0 ms segment card and feed a zero-length cut
+    // to the exporter in "discard selected segments" mode.
+    if (gapStart != null && gapEnd != null && gapStart >= gapEnd) return;
     ret.push({
-      start: sortedCutSegments[i - 1].end,
-      end: cutSegment.start,
+      start: gapStart,
+      end: gapEnd,
     });
   });
 

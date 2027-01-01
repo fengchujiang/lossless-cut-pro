@@ -1,9 +1,6 @@
 import React, { memo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Button, Select } from 'evergreen-ui';
 import i18n from 'i18next';
-import { useTranslation, Trans } from 'react-i18next';
-import { IoIosHelpCircle } from 'react-icons/io';
+import { useTranslation } from 'react-i18next';
 
 import KeyframeCutButton from './components/KeyframeCutButton';
 import ExportButton from './components/ExportButton';
@@ -12,31 +9,30 @@ import PreserveMovDataButton from './components/PreserveMovDataButton';
 import MovFastStartButton from './components/MovFastStartButton';
 import ToggleExportConfirm from './components/ToggleExportConfirm';
 import OutSegTemplateEditor from './components/OutSegTemplateEditor';
-import HighlightedText from './components/HighlightedText';
+import { Button, Chip, IconButton, SelectField } from './components/ui';
+import { ArrowLeft, FolderOpen, Info } from './components/Icons';
+import Sheet from './Sheet';
 
 import { withBlur, toast } from './util';
 import { isMov as ffmpegIsMov } from './ffmpeg';
+import { theme, type } from './theme';
 
-const sheetStyle = {
-  position: 'fixed',
-  left: 0,
-  right: 0,
-  top: 0,
-  bottom: 0,
-  zIndex: 10,
-  background: 'rgba(105, 105, 105, 0.7)',
-  backdropFilter: 'blur(10px)',
-  overflowY: 'scroll',
-  display: 'flex',
-};
+const warningStyle = { color: theme.error, fontSize: 12 };
 
-const boxStyle = { margin: '15px 15px 50px 15px', background: 'rgba(25, 25, 25, 0.6)', borderRadius: 10, padding: '10px 20px', minHeight: 450 };
+const Row = ({ label, children, help, warning, fullWidth = false }) => (
+  <div className={fullWidth ? 'md-form-row md-form-row--full' : 'md-form-row'}>
+    {!fullWidth && <div className="md-form-row__label">{label}</div>}
+    <div className="md-form-row__control">
+      {children}
+      {warning && <span style={{ ...warningStyle, marginLeft: 8 }}>{warning}</span>}
+    </div>
+    <div className="md-form-row__extra">{help}</div>
+  </div>
+);
 
-const outDirStyle = { background: 'rgb(193, 98, 0)', borderRadius: '.4em', padding: '0 .3em', wordBreak: 'break-all', cursor: 'pointer' };
+const SectionTitle = ({ children }) => <div className="md-section-label">{children}</div>;
 
-const warningStyle = { color: '#faa', fontSize: '80%' };
-
-const HelpIcon = ({ onClick }) => <IoIosHelpCircle size={20} role="button" onClick={withBlur(onClick)} style={{ cursor: 'pointer', verticalAlign: 'middle', marginLeft: 5 }} />;
+const HelpIcon = ({ onClick }) => <IconButton icon={Info} size={16} small onClick={withBlur(onClick)} title={i18n.t('Help')} style={{ marginLeft: 4 }} />;
 
 const ExportConfirm = memo(({
   autoMerge, areWeCutting, enabledOutSegments, visible, onClosePress, onExportConfirm, keyframeCut, toggleKeyframeCut,
@@ -96,120 +92,138 @@ const ExportConfirm = memo(({
 
   const outSegTemplateHelpIcon = <HelpIcon onClick={onOutSegTemplateHelpPress} />;
 
-  // https://stackoverflow.com/questions/33454533/cant-scroll-to-top-of-flex-item-that-is-overflowing-container
+  const footer = (
+    <>
+      <Button variant="text" icon={ArrowLeft} onClick={onClosePress} size="sm">
+        {i18n.t('Back')}
+      </Button>
+
+      <div style={{ display: 'flex', alignItems: 'center', marginLeft: 8 }}>
+        <ToggleExportConfirm exportConfirmEnabled={exportConfirmEnabled} toggleExportConfirmEnabled={toggleExportConfirmEnabled} size={18} />
+        <div
+          style={{ ...type.bodySmall, marginLeft: 6, whiteSpace: 'nowrap', lineHeight: '16px', color: exportConfirmEnabled ? theme.onSurfaceVariant : theme.outline }}
+          role="button"
+          onClick={toggleExportConfirmEnabled}
+        >
+          {t('Show this page before exporting?')}
+        </div>
+      </div>
+
+      <div style={{ flexGrow: 1 }} />
+
+      <ExportButton enabledOutSegments={enabledOutSegments} areWeCutting={areWeCutting} autoMerge={autoMerge} onClick={() => onExportConfirm()} />
+    </>
+  );
+
   return (
-    <AnimatePresence>
-      {visible && (
-        <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            style={sheetStyle}
-            transition={{ duration: 0.3, easings: ['easeOut'] }}
-          >
-            <div style={{ margin: 'auto' }}>
-              <div style={boxStyle}>
-                <h2 style={{ marginTop: 0 }}>{t('Export options')}</h2>
-                <ul>
-                  {enabledOutSegments.length >= 2 && <li>{t('Merge {{segments}} cut segments to one file?', { segments: enabledOutSegments.length })} <MergeExportButton autoMerge={autoMerge} enabledOutSegments={enabledOutSegments} setAutoMerge={setAutoMerge} autoDeleteMergedSegments={autoDeleteMergedSegments} setAutoDeleteMergedSegments={setAutoDeleteMergedSegments} /></li>}
-                  <li>
-                    {t('Output container format:')} {renderOutFmt({ height: 20, maxWidth: 150 })}
-                    <HelpIcon onClick={onOutFmtHelpPress} />
-                  </li>
-                  <li>
-                    <Trans>Input has {{ numStreamsTotal }} tracks - <HighlightedText style={{ cursor: 'pointer' }} onClick={() => setStreamsSelectorShown(true)}>Keeping {{ numStreamsToCopy }} tracks</HighlightedText></Trans>
-                    <HelpIcon onClick={onTracksHelpPress} />
-                  </li>
-                  <li>
-                    {t('Save output to path:')} <span role="button" onClick={changeOutDir} style={outDirStyle}>{outputDir}</span>
-                  </li>
-                  {(enabledOutSegments.length === 1 || !autoMerge) && (
-                    <li>
-                      <OutSegTemplateEditor filePath={filePath} helpIcon={outSegTemplateHelpIcon} outSegTemplate={outSegTemplate} setOutSegTemplate={setOutSegTemplate} generateOutSegFileNames={generateOutSegFileNames} currentSegIndexSafe={currentSegIndexSafe} isOutSegFileNamesValid={isOutSegFileNamesValid} />
-                    </li>
-                  )}
-                </ul>
+    <Sheet
+      visible={visible}
+      onClosePress={onClosePress}
+      title={t('Export options')}
+      maxWidth={660}
+      footer={footer}
+    >
 
-                <h3>{t('Advanced options')}</h3>
-
-                {autoMerge && enabledOutSegments.length >= 2 && (
-                  <ul>
-                    <li>
-                      {t('Create chapters from merged segments? (slow)')} <Button height={20} onClick={toggleSegmentsToChapters}>{segmentsToChapters ? t('Yes') : t('No')}</Button>
-                      <HelpIcon onClick={onSegmentsToChaptersHelpPress} />
-                    </li>
-                    <li>
-                      {t('Preserve original metadata when merging? (slow)')} <Button height={20} onClick={togglePreserveMetadataOnMerge}>{preserveMetadataOnMerge ? t('Yes') : t('No')}</Button>
-                      <HelpIcon onClick={onPreserveMetadataOnMergeHelpPress} />
-                    </li>
-                  </ul>
-                )}
-
-                <p>{t('Depending on your specific file/player, you may have to try different options for best results.')}</p>
-
-                <ul>
-                  <li>
-                    {t('Cut mode:')} <KeyframeCutButton keyframeCut={keyframeCut} onClick={withBlur(() => toggleKeyframeCut(false))} />
-                    <HelpIcon onClick={onKeyframeCutHelpPress} /> {!keyframeCut && <span style={warningStyle}>{t('Note: Keyframe cut is recommended for most common files')}</span>}
-                  </li>
-
-                  {isMov && (
-                    <>
-                      <li>
-                        {t('Enable MOV Faststart?')} <MovFastStartButton movFastStart={movFastStart} toggleMovFastStart={toggleMovFastStart} />
-                        <HelpIcon onClick={onMovFastStartHelpPress} /> {isIpod && !movFastStart && <span style={warningStyle}>{t('For the ipod format, it is recommended to activate this option')}</span>}
-                      </li>
-                      <li>
-                        {t('Preserve all MP4/MOV metadata?')} <PreserveMovDataButton preserveMovData={preserveMovData} togglePreserveMovData={togglePreserveMovData} />
-                        <HelpIcon onClick={onPreserveMovDataHelpPress} /> {isIpod && preserveMovData && <span style={warningStyle}>{t('For the ipod format, it is recommended to deactivate this option')}</span>}
-                      </li>
-                    </>
-                  )}
-                  <li>
-                    {t('Shift timestamps (avoid_negative_ts)')}
-                    <Select height={20} value={avoidNegativeTs} onChange={(e) => setAvoidNegativeTs(e.target.value)} style={{ marginLeft: 5 }}>
-                      <option value="make_zero">make_zero</option>
-                      <option value="make_non_negative">make_non_negative</option>
-                      <option value="auto">auto</option>
-                      <option value="disabled">disabled</option>
-                    </Select>
-                    <HelpIcon onClick={onAvoidNegativeTsHelpPress} />
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </motion.div>
-
-          <div style={{ zIndex: 11, position: 'fixed', right: 0, bottom: 0, display: 'flex', alignItems: 'center', margin: 5 }}>
-            <motion.div
-              initial={{ opacity: 0, translateX: 50 }}
-              animate={{ opacity: 1, translateX: 0 }}
-              exit={{ opacity: 0, translateX: 50 }}
-              transition={{ duration: 0.4, easings: ['easeOut'] }}
-              style={{ display: 'flex', alignItems: 'flex-end' }}
-            >
-              <Button appearance="minimal" iconBefore="arrow-left" height={24} onClick={onClosePress} style={{ marginRight: 10, color: 'white' }}>
-                {i18n.t('Back')}
-              </Button>
-
-              <ToggleExportConfirm exportConfirmEnabled={exportConfirmEnabled} toggleExportConfirmEnabled={toggleExportConfirmEnabled} />
-              <div style={{ fontSize: 13, marginLeft: 3, marginRight: 7, maxWidth: 120, lineHeight: '100%', color: exportConfirmEnabled ? 'white' : 'rgba(255,255,255,0.3)', cursor: 'pointer' }} role="button" onClick={toggleExportConfirmEnabled}>{t('Show this page before exporting?')}</div>
-            </motion.div>
-
-            <motion.div
-              style={{ transformOrigin: 'bottom right' }}
-              initial={{ scale: 0.5, opacity: 1 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.5, opacity: 0 }}
-              transition={{ duration: 0.4, easings: ['easeOut'] }}
-            >
-              <ExportButton enabledOutSegments={enabledOutSegments} areWeCutting={areWeCutting} autoMerge={autoMerge} onClick={() => onExportConfirm()} size={1.7} />
-            </motion.div>
-          </div>
-        </>
+      {enabledOutSegments.length >= 2 && (
+      <Row label={t('Merge {{segments}} cut segments to one file?', { segments: enabledOutSegments.length })}>
+        <MergeExportButton
+          autoMerge={autoMerge}
+          enabledOutSegments={enabledOutSegments}
+          setAutoMerge={setAutoMerge}
+          autoDeleteMergedSegments={autoDeleteMergedSegments}
+          setAutoDeleteMergedSegments={setAutoDeleteMergedSegments}
+        />
+      </Row>
       )}
-    </AnimatePresence>
+
+      <Row label={t('Output container format:')} help={<HelpIcon onClick={onOutFmtHelpPress} />}>
+        {renderOutFmt({ style: { minWidth: 170 } })}
+      </Row>
+
+      <Row
+        label={t('Tracks')}
+        help={<HelpIcon onClick={onTracksHelpPress} />}
+      >
+        <Chip
+          onClick={() => setStreamsSelectorShown(true)}
+          title={`${t('Input has {{ numStreamsTotal }} tracks', { numStreamsTotal })} · ${t('Keeping {{ numStreamsToCopy }} tracks', { numStreamsToCopy })}`}
+          selected
+        >
+          {`${numStreamsToCopy} / ${numStreamsTotal}`}
+        </Chip>
+      </Row>
+
+      <Row label={t('Save output to path:')}>
+        <Chip icon={FolderOpen} onClick={changeOutDir} title={outputDir} style={{ maxWidth: 380 }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{outputDir}</span>
+        </Chip>
+      </Row>
+
+      {(enabledOutSegments.length === 1 || !autoMerge) && (
+      <Row fullWidth>
+        <OutSegTemplateEditor filePath={filePath} helpIcon={outSegTemplateHelpIcon} outSegTemplate={outSegTemplate} setOutSegTemplate={setOutSegTemplate} generateOutSegFileNames={generateOutSegFileNames} currentSegIndexSafe={currentSegIndexSafe} isOutSegFileNamesValid={isOutSegFileNamesValid} />
+      </Row>
+      )}
+
+      <SectionTitle>{t('Advanced options')}</SectionTitle>
+
+      {autoMerge && enabledOutSegments.length >= 2 && (
+      <>
+        <Row label={t('Create chapters from merged segments? (slow)')} help={<HelpIcon onClick={onSegmentsToChaptersHelpPress} />}>
+          <Chip selected={segmentsToChapters} onClick={toggleSegmentsToChapters} small>{segmentsToChapters ? t('Yes') : t('No')}</Chip>
+        </Row>
+        <Row label={t('Preserve original metadata when merging? (slow)')} help={<HelpIcon onClick={onPreserveMetadataOnMergeHelpPress} />}>
+          <Chip selected={preserveMetadataOnMerge} onClick={togglePreserveMetadataOnMerge} small>{preserveMetadataOnMerge ? t('Yes') : t('No')}</Chip>
+        </Row>
+      </>
+      )}
+
+      <Row
+        label={t('Cut mode:')}
+        help={<HelpIcon onClick={onKeyframeCutHelpPress} />}
+        warning={!keyframeCut ? t('Note: Keyframe cut is recommended for most common files') : undefined}
+      >
+        <KeyframeCutButton keyframeCut={keyframeCut} onClick={withBlur(() => toggleKeyframeCut(false))} />
+      </Row>
+
+      {isMov && (
+      <>
+        <Row
+          label={t('Enable MOV Faststart?')}
+          help={<HelpIcon onClick={onMovFastStartHelpPress} />}
+          warning={isIpod && !movFastStart ? t('For the ipod format, it is recommended to activate this option') : undefined}
+        >
+          <MovFastStartButton movFastStart={movFastStart} toggleMovFastStart={toggleMovFastStart} />
+        </Row>
+        <Row
+          label={t('Preserve all MP4/MOV metadata?')}
+          help={<HelpIcon onClick={onPreserveMovDataHelpPress} />}
+          warning={isIpod && preserveMovData ? t('For the ipod format, it is recommended to deactivate this option') : undefined}
+        >
+          <PreserveMovDataButton preserveMovData={preserveMovData} togglePreserveMovData={togglePreserveMovData} />
+        </Row>
+      </>
+      )}
+
+      <Row label={t('Shift timestamps (avoid_negative_ts)')} help={<HelpIcon onClick={onAvoidNegativeTsHelpPress} />}>
+        <SelectField
+          value={avoidNegativeTs}
+          onChange={(e) => setAvoidNegativeTs(e.target.value)}
+          options={[
+            { value: 'make_zero', label: 'make_zero' },
+            { value: 'make_non_negative', label: 'make_non_negative' },
+            { value: 'auto', label: 'auto' },
+            { value: 'disabled', label: 'disabled' },
+          ]}
+          style={{ width: 170 }}
+        />
+      </Row>
+
+      <p style={{ ...type.bodySmall, color: theme.onSurfaceVariant, margin: '14px 0 0 0', lineHeight: '18px' }}>
+        {t('Depending on your specific file/player, you may have to try different options for best results.')}
+      </p>
+
+    </Sheet>
   );
 });
 

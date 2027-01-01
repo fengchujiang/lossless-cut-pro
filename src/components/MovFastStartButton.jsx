@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
-import { Button } from 'evergreen-ui';
 import { useTranslation } from 'react-i18next';
+
+import { Chip } from './ui';
 
 import { withBlur } from '../util';
 
@@ -9,9 +10,9 @@ const MovFastStartButton = memo(({ movFastStart, toggleMovFastStart }) => {
   const { t } = useTranslation();
 
   return (
-    <Button height={20} onClick={withBlur(toggleMovFastStart)}>
+    <Chip selected={movFastStart} onClick={withBlur(toggleMovFastStart)} small>
       {movFastStart ? t('Yes') : t('No')}
-    </Button>
+    </Chip>
   );
 });
 

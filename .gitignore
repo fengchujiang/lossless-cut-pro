@@ -6,3 +6,6 @@ icon-build
 icns-build
 doc
 /ffmpeg-mac
+logs
+.codegraph
+/test-media

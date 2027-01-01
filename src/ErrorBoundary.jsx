@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { Trans } from 'react-i18next';
 
-import { openSendReportDialog } from './reporting';
+import logError from './errorLog';
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -14,7 +14,14 @@ class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error('componentDidCatch', error, errorInfo);
+    // console.error is intercepted by src/errorLog.js as well, so log the React
+    // crash once here with the component stack attached.
+    logError({
+      category: 'react-error-boundary',
+      message: error && error.message ? error.message : 'React render error',
+      error,
+      details: { componentStack: errorInfo && errorInfo.componentStack },
+    });
   }
 
   render() {
@@ -24,7 +31,6 @@ class ErrorBoundary extends Component {
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
           <h1><Trans>Something went wrong</Trans></h1>
           <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{error.message}</div>
-          <p><button type="button" onClick={() => openSendReportDialog(error)} style={{ padding: 10, fontSize: 20 }}><Trans>Report error</Trans></button></p>
         </div>
       );
     }

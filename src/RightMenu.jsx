@@ -1,65 +1,132 @@
 import React, { memo } from 'react';
-import { IoIosCamera } from 'react-icons/io';
-import { FaTrashAlt } from 'react-icons/fa';
-import { MdRotate90DegreesCcw } from 'react-icons/md';
 import { useTranslation } from 'react-i18next';
 
-import { primaryTextColor } from './colors';
+import { Button, Chip, IconButton } from './components/ui';
+import {
+  DownloadAll, FolderOpen, PhotoCamera, RotateLeft,
+} from './components/Icons';
 
 import ExportButton from './components/ExportButton';
 import ToggleExportConfirm from './components/ToggleExportConfirm';
+import { withBlur } from './util';
+import { theme } from './colors';
 
 
 const RightMenu = memo(({
-  isRotationSet, rotation, areWeCutting, increaseRotation, cleanupFiles, renderCaptureFormatButton,
-  capture, onExportPress, enabledOutSegments, hasVideo, autoMerge, exportConfirmEnabled, toggleExportConfirmEnabled,
-  simpleMode,
+  isRotationSet, rotation, areWeCutting, increaseRotation, renderCaptureFormatButton,
+  capture, onExportPress, onExportAllPress, batchExportCount, enabledOutSegments, hasVideo, autoMerge, exportConfirmEnabled, toggleExportConfirmEnabled,
+  simpleMode, compact = false, ultra = false, micro = false, customOutDir, changeOutDir,
 }) => {
   const rotationStr = `${rotation}°`;
+  const gapSm = compact ? 0 : 2;
+  const gapMd = compact ? 0 : 4;
 
   const { t } = useTranslation();
 
   return (
-    <div className="no-user-select" style={{ padding: '.3em', display: 'flex', alignItems: 'center' }}>
-      {hasVideo && (
+    <div className="no-user-select" style={{ display: 'flex', alignItems: 'center', padding: '0 2px' }}>
+      {/* Output directory lives here (bottom-right), next to the export actions it
+          affects. Label collapses to the icon on narrow windows. */}
+      <Chip
+        icon={FolderOpen}
+        selected={!!customOutDir}
+        primary
+        onClick={withBlur(changeOutDir)}
+        title={customOutDir || t('Working directory')}
+        style={{ marginRight: gapMd + 4, flexShrink: 0 }}
+      >
+        {!compact && (customOutDir ? t('Working dir set') : t('Working dir unset'))}
+      </Chip>
+
+      {/* micro: drop secondary icon buttons so the two labelled export buttons never clip */}
+      {hasVideo && !micro && (
         <>
-          <span style={{ textAlign: 'right', display: 'inline-block' }}>{isRotationSet && rotationStr}</span>
-          <MdRotate90DegreesCcw
-            size={26}
-            style={{ margin: '0px 5px 0 2px', verticalAlign: 'middle', color: isRotationSet ? primaryTextColor : undefined }}
-            title={`${t('Set output rotation. Current: ')} ${isRotationSet ? rotationStr : t('Don\'t modify')}`}
+          {isRotationSet && (
+            <span
+              style={{
+                textAlign: 'right',
+                fontSize: 12,
+                fontWeight: 500,
+                fontVariantNumeric: 'tabular-nums',
+                color: theme.primary,
+              }}
+            >
+              {rotationStr}
+            </span>
+          )}
+          <IconButton
+            icon={RotateLeft}
+            active={isRotationSet}
             onClick={increaseRotation}
-            role="button"
+            title={`${t('Set output rotation. Current: ')} ${isRotationSet ? rotationStr : t('Don\'t modify')}`}
+            style={{ marginLeft: gapSm }}
           />
         </>
       )}
 
-      {!simpleMode && (
-        <FaTrashAlt
-          title={t('Close file and clean up')}
-          style={{ padding: '5px 10px' }}
-          size={16}
-          onClick={cleanupFiles}
-          role="button"
+      {hasVideo && (
+        <>
+          {!ultra && <div style={{ marginLeft: gapMd, flexShrink: 0 }}>{renderCaptureFormatButton()}</div>}
+
+          {!micro && (
+            <IconButton
+              icon={PhotoCamera}
+              onClick={capture}
+              title={`${t('Capture frame')} (C)`}
+              style={{ marginLeft: gapSm, flexShrink: 0 }}
+            />
+          )}
+        </>
+      )}
+
+      {!simpleMode && !micro && (
+        <ToggleExportConfirm
+          exportConfirmEnabled={exportConfirmEnabled}
+          toggleExportConfirmEnabled={toggleExportConfirmEnabled}
+          style={{ marginLeft: gapMd }}
         />
       )}
 
-      {hasVideo && (
-        <>
-          {!simpleMode && renderCaptureFormatButton({ height: 20 })}
+      <Button
+        variant="success-tonal"
+        size={compact ? 'sm' : 'md'}
+        icon={DownloadAll}
+        iconSize={compact ? 16 : 18}
+        onClick={onExportAllPress}
+        title={batchExportCount > 0 ? `${t('Export all files in the queue')} (${batchExportCount})` : t('Export all files in the queue')}
+        style={{ marginLeft: gapMd, flexShrink: 0 }}
+      >
+        {t('Export all')}
+        {batchExportCount > 0 && (
+          <span
+            style={{
+              display: 'inline-block',
+              marginLeft: 6,
+              minWidth: 18,
+              height: 18,
+              padding: '0 5px',
+              borderRadius: 9,
+              background: theme.success,
+              color: theme.onSuccess,
+              fontSize: 11,
+              fontWeight: 700,
+              lineHeight: '18px',
+              textAlign: 'center',
+              boxSizing: 'border-box',
+            }}
+          >
+            {batchExportCount}
+          </span>
+        )}
+      </Button>
 
-          <IoIosCamera
-            style={{ paddingLeft: 5, paddingRight: 15 }}
-            size={25}
-            title={t('Capture frame')}
-            onClick={capture}
-          />
-        </>
-      )}
-
-      {!simpleMode && <ToggleExportConfirm style={{ marginRight: 5 }} exportConfirmEnabled={exportConfirmEnabled} toggleExportConfirmEnabled={toggleExportConfirmEnabled} />}
-
-      <ExportButton enabledOutSegments={enabledOutSegments} areWeCutting={areWeCutting} autoMerge={autoMerge} onClick={onExportPress} />
+      <ExportButton
+        enabledOutSegments={enabledOutSegments}
+        areWeCutting={areWeCutting}
+        autoMerge={autoMerge}
+        onClick={onExportPress}
+        compact={compact}
+      />
     </div>
   );
 });

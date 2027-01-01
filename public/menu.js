@@ -1,12 +1,12 @@
 const electron = require('electron'); // eslint-disable-line
 const i18n = require('i18next');
 
+const errorLog = require('./errorLog');
+
 const { Menu } = electron;
 const { dialog } = electron;
 
-const { homepage, releasesPage } = require('./constants');
-
-module.exports = (app, mainWindow, newVersion) => {
+module.exports = (app, mainWindow) => {
   const menu = [
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
 
@@ -135,13 +135,13 @@ module.exports = (app, mainWindow, newVersion) => {
     {
       label: i18n.t('Edit'),
       submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
+        { role: 'undo', label: i18n.t('Undo') },
+        { role: 'redo', label: i18n.t('Redo') },
         { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'selectall' },
+        { role: 'cut', label: i18n.t('Cut') },
+        { role: 'copy', label: i18n.t('Copy') },
+        { role: 'paste', label: i18n.t('Paste') },
+        { role: 'selectall', label: i18n.t('Select All') },
         { type: 'separator' },
         {
           label: i18n.t('Segments'),
@@ -195,7 +195,7 @@ module.exports = (app, mainWindow, newVersion) => {
     {
       label: i18n.t('View'),
       submenu: [
-        { role: 'togglefullscreen' },
+        { role: 'togglefullscreen', label: i18n.t('Toggle Full Screen') },
       ],
     },
 
@@ -204,7 +204,7 @@ module.exports = (app, mainWindow, newVersion) => {
       ? [{ role: 'windowMenu' }]
       : [{
         label: i18n.t('Window'),
-        submenu: [{ role: 'minimize' }],
+        submenu: [{ role: 'minimize', label: i18n.t('Minimize') }],
       }]
     ),
 
@@ -229,11 +229,19 @@ module.exports = (app, mainWindow, newVersion) => {
             mainWindow.webContents.send('set-start-offset', true);
           },
         },
-        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        {
+          label: i18n.t('Error log'),
+          click() {
+            errorLog.openLogDir(i18n.t('Error log'));
+          },
+        },
+        { role: 'toggleDevTools', label: i18n.t('Toggle Developer Tools') },
       ],
     },
     {
       role: 'help',
+      label: i18n.t('Help'),
       submenu: [
         {
           label: i18n.t('Help and shortcuts'),
@@ -247,29 +255,9 @@ module.exports = (app, mainWindow, newVersion) => {
             mainWindow.webContents.send('openAbout');
           },
         },
-        {
-          label: i18n.t('Learn More'),
-          click() { electron.shell.openExternal(homepage); },
-        },
-        {
-          label: i18n.t('Report an error'),
-          click() { mainWindow.webContents.send('openSendReportDialog'); },
-        },
       ],
     },
   ];
-
-  if (newVersion) {
-    menu.push({
-      label: i18n.t('New version!'),
-      submenu: [
-        {
-          label: i18n.t('Download {{version}}', { version: newVersion }),
-          click() { electron.shell.openExternal(releasesPage); },
-        },
-      ],
-    });
-  }
 
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
 };

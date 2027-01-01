@@ -1,21 +1,16 @@
 import React, { memo } from 'react';
-import { FaHandPointRight, FaHandPointLeft, FaStepBackward, FaStepForward } from 'react-icons/fa';
 import { useTranslation, Trans } from 'react-i18next';
 
 import SetCutpointButton from './components/SetCutpointButton';
 import CopyClipboardButton from './components/CopyClipboardButton';
-import { primaryTextColor } from './colors';
+import { CutEnd, CutStart, SkipNext, SkipPrevious } from './components/Icons';
 import Sheet from './Sheet';
-
-const electron = window.require('electron');
-
-const { githubLink } = electron.remote.require('./constants');
 
 const HelpSheet = memo(({ visible, onTogglePress, ffmpegCommandLog, currentCutSeg }) => {
   const { t } = useTranslation();
 
   return (
-    <Sheet visible={visible} onClosePress={onTogglePress} style={{ background: '#6b6b6b', color: 'white' }}>
+    <Sheet visible={visible} onClosePress={onTogglePress} title={t('Help')}>
       <div className="help-sheet">
         <p><Trans><b>Note:</b> Keyframe cut and Merge cuts buttons have been moved to the export panel (press Export to see it.)</Trans></p>
         <h1>{t('Common problems')}</h1>
@@ -29,11 +24,6 @@ const HelpSheet = memo(({ visible, onTogglePress, ffmpegCommandLog, currentCutSe
           <li><Trans>Select a different output <b>Format</b> (<b>matroska</b> and <b>mp4</b> support most codecs)</Trans></li>
           <li><Trans>Try to enable the <b>Experimental Flag</b> in Settings</Trans></li>
         </ol>
-
-        <p style={{ fontWeight: 'bold' }}>
-          {t('For more help and issues, please go to:')}<br />
-          <span style={{ color: primaryTextColor, cursor: 'pointer' }} role="button" onClick={() => electron.shell.openExternal(githubLink)}>{githubLink}</span>
-        </p>
 
         <h1>{t('Keyboard & mouse shortcuts')}</h1>
 
@@ -55,13 +45,13 @@ const HelpSheet = memo(({ visible, onTogglePress, ffmpegCommandLog, currentCutSe
         <div><kbd>→</kbd> {t('Seek forward 1 sec')}</div>
         <div><kbd>CTRL</kbd> / <kbd>CMD</kbd> + <kbd>←</kbd> {t('Seek backward 1% of timeline at current zoom')}</div>
         <div><kbd>CTRL</kbd> / <kbd>CMD</kbd> + <kbd>→</kbd> {t('Seek forward 1% of timeline at current zoom')}</div>
-        <div style={{ lineHeight: 1.7 }}><SetCutpointButton currentCutSeg={currentCutSeg} side="start" Icon={FaStepBackward} style={{ verticalAlign: 'middle' }} />, <kbd>SHIFT</kbd> + <kbd>←</kbd> {t('Jump to cut start')}</div>
-        <div style={{ lineHeight: 1.7 }}><SetCutpointButton currentCutSeg={currentCutSeg} side="end" Icon={FaStepForward} style={{ verticalAlign: 'middle' }} />, <kbd>SHIFT</kbd> + <kbd>→</kbd> {t('Jump to cut end')}</div>
+        <div><SetCutpointButton currentCutSeg={currentCutSeg} side="start" Icon={SkipPrevious} style={{ verticalAlign: 'middle' }} />, <kbd>SHIFT</kbd> + <kbd>←</kbd> {t('Jump to cut start')}</div>
+        <div><SetCutpointButton currentCutSeg={currentCutSeg} side="end" Icon={SkipNext} style={{ verticalAlign: 'middle' }} />, <kbd>SHIFT</kbd> + <kbd>→</kbd> {t('Jump to cut end')}</div>
 
         <h2>{t('Segments and cut points')}</h2>
 
-        <div style={{ lineHeight: 1.7 }}><SetCutpointButton currentCutSeg={currentCutSeg} side="start" Icon={FaHandPointLeft} style={{ verticalAlign: 'middle' }} />, <kbd>I</kbd> {t('Mark in / cut start point for current segment')}</div>
-        <div style={{ lineHeight: 1.7 }}><SetCutpointButton currentCutSeg={currentCutSeg} side="end" Icon={FaHandPointRight} style={{ verticalAlign: 'middle' }} />, <kbd>O</kbd> {t('Mark out / cut end point for current segment')}</div>
+        <div><SetCutpointButton currentCutSeg={currentCutSeg} side="start" Icon={CutStart} style={{ verticalAlign: 'middle' }} />, <kbd>I</kbd> {t('Mark in / cut start point for current segment')}</div>
+        <div><SetCutpointButton currentCutSeg={currentCutSeg} side="end" Icon={CutEnd} style={{ verticalAlign: 'middle' }} />, <kbd>O</kbd> {t('Mark out / cut end point for current segment')}</div>
         <div><kbd>+</kbd> {t('Add cut segment')}</div>
         <div><kbd>BACKSPACE</kbd> {t('Remove current segment')}</div>
         <div><kbd>ENTER</kbd> {t('Label current segment')}</div>
@@ -86,13 +76,13 @@ const HelpSheet = memo(({ visible, onTogglePress, ffmpegCommandLog, currentCutSe
 
         <p style={{ fontWeight: 'bold' }}>{t('Hover mouse over buttons in the main interface to see which function they have')}</p>
 
-        <h1 style={{ marginTop: 40 }}>{t('Last ffmpeg commands')}</h1>
+        <h1 style={{ marginTop: 32 }}>{t('Last ffmpeg commands')}</h1>
         {ffmpegCommandLog.length > 0 ? (
-          <div style={{ overflowY: 'scroll', height: 200 }}>
-            {ffmpegCommandLog.reverse().map(({ command }, i) => (
+          <div className="help-sheet__log">
+            {ffmpegCommandLog.slice().reverse().map(({ command }, i) => (
               // eslint-disable-next-line react/no-array-index-key
-              <div key={i} style={{ whiteSpace: 'pre', margin: '5px 0' }}>
-                <CopyClipboardButton text={command} /> {command}
+              <div key={i} className="help-sheet__cmd">
+                <CopyClipboardButton text={command} /> <span>{command}</span>
               </div>
             ))}
           </div>

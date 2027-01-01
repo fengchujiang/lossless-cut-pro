@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaTrashAlt } from 'react-icons/fa';
+
+import { Delete } from './components/Icons';
 
 import { mySpring } from './animations';
 
@@ -16,7 +17,7 @@ const TimelineSeg = memo(({
   const startTimePos = `${(cutStart / duration) * 100}%`;
   const markerBorder = `2px solid ${isActive ? segBorderColor : 'transparent'}`;
   const backgroundColor = isActive ? segActiveBgColor : segBgColor;
-  const markerBorderRadius = 5;
+  const markerBorderRadius = 4;
 
   const wrapperStyle = {
     position: 'absolute',
@@ -57,7 +58,7 @@ const TimelineSeg = memo(({
       onClick={onThisSegClick}
       title={title}
     >
-      <div style={{ alignSelf: 'flex-start', flexShrink: 1, fontSize: 10, minWidth: 0, overflow: 'hidden' }}>{segNum + 1}</div>
+      <div style={{ alignSelf: 'flex-start', flexShrink: 1, fontSize: 10, fontWeight: 700, lineHeight: '12px', padding: '1px 3px', minWidth: 0, overflow: 'hidden' }}>{segNum + 1}</div>
 
       <AnimatePresence>
         {invertCutSegments && (
@@ -65,19 +66,16 @@ const TimelineSeg = memo(({
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
             exit={{ scale: 0 }}
-            style={{ width: 16, height: 16, flexShrink: 1 }}
+            style={{ width: 14, height: 14, flexShrink: 1 }}
           >
-            <FaTrashAlt
-              style={{ width: '100%', color: segBorderColor }}
-              size={16}
-            />
+            <Delete style={{ width: '100%', color: segBorderColor }} size={14} />
           </motion.div>
         )}
       </AnimatePresence>
 
       {name && <div style={{ flexBasis: 4, flexShrink: 1 }} />}
 
-      {name && <div style={{ flexShrink: 1, fontSize: 11, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}>{name}</div>}
+      {name && <div style={{ flexShrink: 1, fontSize: 11, fontWeight: 500, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}>{name}</div>}
 
       <div style={{ flexGrow: 1 }} />
     </motion.div>

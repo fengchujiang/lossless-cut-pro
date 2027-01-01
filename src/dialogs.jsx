@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Checkbox } from 'evergreen-ui';
 import Swal from 'sweetalert2';
 import i18n from 'i18next';
 import { Trans } from 'react-i18next';
 import withReactContent from 'sweetalert2-react-content';
+import escape from 'lodash/escape';
 
 import { parseDuration } from './util/duration';
 import { parseYouTube } from './edlFormats';
@@ -11,6 +11,7 @@ import CopyClipboardButton from './components/CopyClipboardButton';
 import { errorToast } from './util';
 
 import SortableFiles from './SortableFiles';
+import { Switch } from './components/ui';
 
 const electron = window.require('electron'); // eslint-disable-line
 
@@ -215,7 +216,67 @@ export async function confirmExtractAllStreamsDialog() {
   return !!value;
 }
 
-const CleanupChoices = ({ cleanupChoicesInitial, onChange: onChangeProp }) => {
+// One combined warning for all videos about to be batch-exported that have never been cut
+export async function confirmExportUncutVideosDialog(fileNames) {
+  if (!fileNames || fileNames.length < 1) return true;
+
+  const isSingle = fileNames.length === 1;
+  const titleText = isSingle
+    ? i18n.t('{{name}} has not been cut yet', { name: fileNames[0] })
+    : i18n.t('{{count}} videos have not been cut yet', { count: fileNames.length });
+
+  const html = `
+    ${isSingle ? '' : `<div class="swal2-losslesscut-filelist">${fileNames.map((name) => `<div class="swal2-losslesscut-filelist__item">• ${escape(name)}</div>`).join('')}</div>`}
+    <div>${i18n.t('Do you want to export anyway?')}</div>
+  `;
+
+  const { value } = await Swal.fire({
+    icon: 'warning',
+    titleText,
+    html,
+    showCancelButton: true,
+    confirmButtonText: i18n.t('Export anyway'),
+    cancelButtonText: i18n.t('Cancel'),
+    reverseButtons: true,
+  });
+
+  return !!value;
+}
+
+// Clear the whole task queue: confirm first, calling out unexported segments
+export async function confirmClearTaskQueueDialog({ count, unsavedCount = 0 }) {
+  if (!count || count < 1) return false;
+
+  const unsavedHtml = unsavedCount > 0
+    ? `<div>${escape(i18n.t('{{unsaved}} of them have unexported cut segments that will be discarded.', { unsaved: unsavedCount }))}</div>`
+    : '';
+
+  const { value } = await Swal.fire({
+    icon: 'warning',
+    titleText: i18n.t('Clear the task queue?'),
+    html: `
+      <div>${escape(i18n.t('This will remove all {{total}} files from the task queue.', { total: count }))}</div>
+      ${unsavedHtml}
+      <div>${escape(i18n.t('Files on disk will not be deleted.'))}</div>
+    `,
+    showCancelButton: true,
+    confirmButtonText: i18n.t('Clear all'),
+    cancelButtonText: i18n.t('Cancel'),
+    reverseButtons: true,
+    focusCancel: true,
+  });
+
+  return !!value;
+}
+
+const ChoiceRow = ({ label, checked, onChange }) => (
+  <div className="swal2-losslesscut-choice">
+    <Switch checked={checked} onChange={onChange} label={label} />
+    <span className="swal2-losslesscut-choice__label">{label}</span>
+  </div>
+);
+
+const CleanupChoices = ({ cleanupChoicesInitial, onChange: onChangeProp, queueCount = 0 }) => {
   const [choices, setChoices] = useState(cleanupChoicesInitial);
 
   const getVal = (key) => !!choices[key];
@@ -226,28 +287,30 @@ const CleanupChoices = ({ cleanupChoicesInitial, onChange: onChangeProp }) => {
   });
 
   return (
-    <div style={{ textAlign: 'left' }}>
-      <p>{i18n.t('Do you want to move the original file and/or any generated files to trash?')}</p>
+    <div className="swal2-losslesscut-choices">
+      <p className="swal2-losslesscut-choices__intro">{i18n.t('Do you want to move the original file and/or any generated files to trash?')}</p>
+      {queueCount > 1 && (
+        <p className="swal2-losslesscut-choices__intro">{i18n.t('This will close all {{ count }} files in the task queue and clear the task list.', { count: queueCount })}</p>
+      )}
 
-      <Checkbox label={i18n.t('Trash auto-generated files')} checked={getVal('tmpFiles')} onChange={(e) => onChange('tmpFiles', e.target.checked)} />
-      <Checkbox label={i18n.t('Trash project CSV')} checked={getVal('projectFile')} onChange={(e) => onChange('projectFile', e.target.checked)} />
-      <Checkbox label={i18n.t('Trash original source file')} checked={getVal('sourceFile')} onChange={(e) => onChange('sourceFile', e.target.checked)} />
+      <ChoiceRow label={i18n.t('Trash auto-generated files')} checked={getVal('tmpFiles')} onChange={(v) => onChange('tmpFiles', v)} />
+      <ChoiceRow label={i18n.t('Trash project CSV')} checked={getVal('projectFile')} onChange={(v) => onChange('projectFile', v)} />
+      <ChoiceRow label={i18n.t('Trash original source file')} checked={getVal('sourceFile')} onChange={(v) => onChange('sourceFile', v)} />
 
-      <div style={{ marginTop: 25 }}>
-        <Checkbox label={i18n.t('Don\'t show dialog again until restarting app')} checked={getVal('dontShowAgain')} onChange={(e) => onChange('dontShowAgain', e.target.checked)} />
-      </div>
+      <div className="swal2-losslesscut-choices__divider" />
+
+      <ChoiceRow label={i18n.t('Don\'t show dialog again until restarting app')} checked={getVal('dontShowAgain')} onChange={(v) => onChange('dontShowAgain', v)} />
     </div>
   );
 };
 
-export async function cleanupFilesDialog(cleanupChoicesIn = {}) {
+export async function cleanupFilesDialog(cleanupChoicesIn = {}, { queueCount = 0 } = {}) {
   let cleanupChoices = cleanupChoicesIn;
 
   const { value } = await ReactSwal.fire({
     title: i18n.t('Cleanup files?'),
-    html: <CleanupChoices cleanupChoicesInitial={cleanupChoices} onChange={(newChoices) => { cleanupChoices = newChoices; }} />,
+    html: <CleanupChoices cleanupChoicesInitial={cleanupChoices} queueCount={queueCount} onChange={(newChoices) => { cleanupChoices = newChoices; }} />,
     confirmButtonText: i18n.t('Confirm'),
-    confirmButtonColor: '#d33',
     showCancelButton: true,
     cancelButtonText: i18n.t('Cancel'),
   });
@@ -280,13 +343,11 @@ export async function showCutFailedDialog({ detectedFileFormat }) {
         <li><Trans>Set a different <b>Working directory</b></Trans></li>
         <li><Trans>Try with a <b>Different file</b></Trans></li>
         <li><Trans>See <b>Help</b></Trans></li>
-        <li><Trans>If nothing helps, you can send an <b>Error report</b></Trans></li>
       </ol>
     </div>
   );
 
-  const { value } = await ReactSwal.fire({ title: i18n.t('Unable to export this file'), html, timer: null, showConfirmButton: true, showCancelButton: true, cancelButtonText: i18n.t('OK'), confirmButtonText: i18n.t('Report'), reverseButtons: true, focusCancel: true });
-  return value;
+  await ReactSwal.fire({ title: i18n.t('Unable to export this file'), html, timer: null, showConfirmButton: true, confirmButtonText: i18n.t('OK') });
 }
 
 export function openYouTubeChaptersDialog(text) {
@@ -294,11 +355,10 @@ export function openYouTubeChaptersDialog(text) {
     showCloseButton: true,
     title: i18n.t('YouTube Chapters'),
     html: (
-      <div style={{ textAlign: 'left', overflow: 'auto', maxHeight: 300, overflowY: 'auto' }}>
-
+      <div style={{ textAlign: 'left' }}>
         <p>{i18n.t('Copy to YouTube description/comment:')} <CopyClipboardButton text={text} /></p>
 
-        <div style={{ fontWeight: 600, fontSize: 12, whiteSpace: 'pre-wrap' }} contentEditable suppressContentEditableWarning>
+        <div className="swal2-losslesscut-code" contentEditable suppressContentEditableWarning>
           {text}
         </div>
       </div>
@@ -323,8 +383,8 @@ export async function labelSegmentDialog(currentName) {
 export function openAbout() {
   Swal.fire({
     icon: 'info',
-    title: 'About LosslessCut',
-    text: `You are running version ${app.getVersion()}`,
+    title: i18n.t('About LosslessCut'),
+    text: i18n.t('You are running version {{ version }}', { version: app.getVersion() }),
   });
 }
 
