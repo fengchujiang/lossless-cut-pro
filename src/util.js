@@ -94,7 +94,7 @@ export async function showFfmpegFail(err) {
 }
 
 export function setFileNameTitle(filePath) {
-  const appName = 'LosslessCut';
+  const appName = 'Lossless Cut Pro';
   document.title = filePath ? `${appName} - ${path.basename(filePath)}` : appName;
 }
 

@@ -239,7 +239,7 @@
     "Export {{ num }} segments": "Eksportuj segmenty {{num}}",
     "Capture snapshot": "Przechwyć klatkę",
     "Seeking": "Przewijanie",
-    "Instead of video apparently starting at 0, you can offset by a specified value. This only applies to the preview inside LosslessCut and does not modify the file in any way. Useful for viewing/cutting videos according to timecodes)": "Zamiast wideo najwyraźniej zaczynającego się od 0, możesz przesunąć o określoną wartość. Dotyczy to tylko podglądu w LosslessCut i nie modyfikuje w żaden sposób pliku. Przydatne do przeglądania/przycinania filmów według kodów czasowych)",
+    "Instead of video apparently starting at 0, you can offset by a specified value. This only applies to the preview inside Lossless Cut Pro and does not modify the file in any way. Useful for viewing/cutting videos according to timecodes)": "Zamiast wideo najwyraźniej zaczynającego się od 0, możesz przesunąć o określoną wartość. Dotyczy to tylko podglądu w Lossless Cut Pro i nie modyfikuje w żaden sposób pliku. Przydatne do przeglądania/przycinania filmów według kodów czasowych)",
     "Tracks": "Ścieżki",
     "When tracks have different lengths, do you want to make the output file as long as the longest or the shortest track?": "Jeśli ścieżki mają różne długości, czy chcesz, aby plik wyjściowy był najdłuższy czy najkrótszy?",
     "Bitrate": "Bitrate",

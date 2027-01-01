@@ -1,4 +1,4 @@
-# AGENTS.md — LosslessCut 批量剪辑版 · 项目说明与协作规范
+# AGENTS.md — Lossless Cut Pro 批量剪辑版 · 项目说明与协作规范
 
 > 本文件是 AI 助手与开发者在本项目工作的**唯一入口文档**：启动方式、架构与功能逻辑、界面与控件清单、改动历史都在这里维护。
 > 视觉/组件规格的详细口径见 `design.md`；回归用例见 `../lossless-cut-测试用例.md`；改造期的原始设计见 `../lossless-cut-批量剪辑改造设计文档.md`。

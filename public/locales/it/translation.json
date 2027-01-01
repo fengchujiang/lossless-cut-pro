@@ -16,7 +16,7 @@
     "Fast: Full quality remux (no audio), likely to fail": "Veloce: remux di qualità totale (senza audio), con probabilità di errore",
     "Fastest: Low playback speed": "Più veloce: bassa velocità di riproduzione",
     "Fastest: Low playback speed (no audio)": "Più veloce: bassa velocità di riproduzione (senza audio)",
-    "Instead of video apparently starting at 0, you can offset by a specified value. This only applies to the preview inside LosslessCut and does not modify the file in any way. Useful for viewing/cutting videos according to timecodes)": "Invece di un video che apparentemente parte da 0, è possibile compensare con un valore specificato. Questo vale solo per l'anteprima all'interno di LosslessCut e non modifica in alcun modo il file. Utile per visualizzare/tagliare i video secondo i timecode)",
+    "Instead of video apparently starting at 0, you can offset by a specified value. This only applies to the preview inside Lossless Cut Pro and does not modify the file in any way. Useful for viewing/cutting videos according to timecodes)": "Invece di un video che apparentemente parte da 0, è possibile compensare con un valore specificato. Questo vale solo per l'anteprima all'interno di Lossless Cut Pro e non modifica in alcun modo il file. Utile per visualizzare/tagliare i video secondo i timecode)",
     "Set custom start time offset": "Imposta l'offset del tempo di avvio personalizzato",
     "Failed to run ffmpeg:": "Impossibile eseguire ffmpeg:",
     "Close": "Chiudi",

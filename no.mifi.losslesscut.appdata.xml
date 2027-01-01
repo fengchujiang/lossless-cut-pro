@@ -3,10 +3,10 @@
   <id>no.mifi.losslesscut</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>LosslessCut</name>
+  <name>Lossless Cut Pro</name>
   <summary>批量、快速、无损地剪切视频与音频文件</summary>
   <description>
-    <p>基于 LosslessCut 改造的离线批量无损剪辑工具。可一次导入多条视频，逐条独立设置入点/出点，共用一个预览窗口，并一键批量导出全部任务。底层由 ffmpeg 完成几乎直接的数据拷贝，不重新编码、不损失画质。界面采用 Material Design 3 暗色风格，支持中英文切换，移除全部外链与联网功能，全程离线可用。</p>
+    <p>基于 LosslessCut 改造的 Lossless Cut Pro 离线批量无损剪辑工具。可一次导入多条视频，逐条独立设置入点/出点，共用一个预览窗口，并一键批量导出全部任务。底层由 ffmpeg 完成几乎直接的数据拷贝，不重新编码、不损失画质。界面采用 Material Design 3 暗色风格，支持中英文切换，移除全部外链与联网功能，全程离线可用。</p>
   </description>
   <launchable type="desktop-id">no.mifi.losslesscut.desktop</launchable>
   <url type="bugtracker">https://github.com/fengchujiang/lossless-cut/issues</url>

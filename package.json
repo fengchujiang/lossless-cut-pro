@@ -1,7 +1,7 @@
 {
-  "name": "lossless-cut",
-  "productName": "LosslessCut",
-  "description": "离线批量无损音视频剪辑工具：支持多视频任务队列、共用预览、一键批量导出，基于 LosslessCut 改造",
+  "name": "lossless-cut-pro",
+  "productName": "Lossless Cut Pro",
+  "description": "Lossless Cut Pro - 离线批量无损音视频剪辑工具：支持多视频任务队列、共用预览、一键批量导出，基于 LosslessCut 改造",
   "copyright": "Copyright © 2020 ${author}",
   "version": "3.36.0",
   "main": "public/electron.js",

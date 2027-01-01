@@ -64,7 +64,7 @@ const ExportConfirm = memo(({
   }
 
   function onTracksHelpPress() {
-    toast.fire({ icon: 'info', timer: 10000, text: i18n.t('Not all formats support all track types, and LosslessCut is unable to properly cut some track types, so you may have to sacrifice some tracks by disabling them in order to get correct result.') });
+    toast.fire({ icon: 'info', timer: 10000, text: i18n.t('Not all formats support all track types, and Lossless Cut Pro is unable to properly cut some track types, so you may have to sacrifice some tracks by disabling them in order to get correct result.') });
   }
 
   function onSegmentsToChaptersHelpPress() {
@@ -83,7 +83,7 @@ const ExportConfirm = memo(({
     // https://ffmpeg.org/ffmpeg-all.html#Format-Options
     const texts = {
       make_non_negative: i18n.t('Shift timestamps to make them non-negative. Also note that this affects only leading negative timestamps, and not non-monotonic negative timestamps.'),
-      make_zero: i18n.t('Shift timestamps so that the first timestamp is 0. (LosslessCut default)'),
+      make_zero: i18n.t('Shift timestamps so that the first timestamp is 0. (Lossless Cut Pro default)'),
       auto: i18n.t('Enables shifting when required by the target format.'),
       disabled: i18n.t('Disables shifting of timestamp.'),
     };

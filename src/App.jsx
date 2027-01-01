@@ -2242,7 +2242,7 @@ const App = memo(() => {
 
       // Because Apple is being nazi about the ability to open "copy protected DVD files"
       if (isMasBuild && /\.vob$/i.test(fp)) {
-        toast.fire({ icon: 'error', text: i18n.t('Unfortunately .vob files are not supported in the App Store version of LosslessCut due to Apple restrictions') });
+        toast.fire({ icon: 'error', text: i18n.t('Unfortunately .vob files are not supported in the App Store version of Lossless Cut Pro due to Apple restrictions') });
         continue; // eslint-disable-line no-continue
       }
 

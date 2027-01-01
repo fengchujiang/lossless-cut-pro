@@ -1,4 +1,4 @@
-# LosslessCut 批量剪辑版 · 设计规范（design.md）
+# Lossless Cut Pro 批量剪辑版 · 设计规范（design.md）
 
 > 基准：**Material Design 3（Material You）** 排版与组件规范，针对「桌面端密集工具」做了 **2 处受控收敛**（见 §2.3 偏差说明）。
 > 本文是唯一口径：**新增或修改任何界面，字号/尺寸/间距必须在本文表格中取值，不允许临时写 `fontSize: 15`、`height: 37` 这类魔法数字。**

@@ -1,6 +1,6 @@
-# LosslessCut · 批量剪辑增强版
+# Lossless Cut Pro · 批量剪辑增强版
 
-一个**离线可用、支持多视频批量无损剪辑**的桌面工具，基于 [mifi/lossless-cut](https://github.com/mifi/lossless-cut) 3.36 改造而来。
+**Lossless Cut Pro** 是一个**离线可用、支持多视频批量无损剪辑**的桌面工具，基于 [mifi/lossless-cut](https://github.com/mifi/lossless-cut) 3.36 改造而来。
 
 与上游最大的区别：**原版一次只能打开并剪辑一条视频，本版本支持一次导入多条视频、逐条独立设置入点/出点、共用一个预览窗口，并可一键批量导出全部任务**。同时对界面与交互做了整套重构，并移除了所有联网/外链功能，全程离线运行。
 

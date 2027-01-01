@@ -87,7 +87,7 @@ const TopMenu = memo(({
       {!filePath && (
         <div style={{ display: 'flex', alignItems: 'center', marginRight: 10, flexShrink: 0 }}>
           <ContentCut size={18} style={{ marginRight: 8, color: theme.primary }} />
-          <span style={{ ...type.titleSmall, color: theme.onSurface }}>LosslessCut</span>
+          <span style={{ ...type.titleSmall, color: theme.onSurface }}>Lossless Cut Pro</span>
         </div>
       )}
 

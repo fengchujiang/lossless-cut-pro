@@ -22,7 +22,7 @@ unhandled({
   logger: (error) => console.error(error),
 });
 
-app.name = 'LosslessCut';
+app.name = 'Lossless Cut Pro';
 
 app.on('gpu-process-crashed', (event, killed) => {
   errorLog.logMain({ category: 'gpu-process-crashed', message: 'GPU process crashed', details: { killed } });

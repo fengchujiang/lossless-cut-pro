@@ -22,7 +22,7 @@ const ReactSwal = withReactContent(Swal);
 export async function promptTimeOffset(inputValue) {
   const { value } = await Swal.fire({
     title: i18n.t('Set custom start time offset'),
-    text: i18n.t('Instead of video apparently starting at 0, you can offset by a specified value. This only applies to the preview inside LosslessCut and does not modify the file in any way. (Useful for viewing/cutting videos according to timecodes)'),
+    text: i18n.t('Instead of video apparently starting at 0, you can offset by a specified value. This only applies to the preview inside Lossless Cut Pro and does not modify the file in any way. (Useful for viewing/cutting videos according to timecodes)'),
     input: 'text',
     inputValue: inputValue || '',
     showCancelButton: true,
@@ -383,7 +383,7 @@ export async function labelSegmentDialog(currentName) {
 export function openAbout() {
   Swal.fire({
     icon: 'info',
-    title: i18n.t('About LosslessCut'),
+    title: i18n.t('About Lossless Cut Pro'),
     text: i18n.t('You are running version {{ version }}', { version: app.getVersion() }),
   });
 }
