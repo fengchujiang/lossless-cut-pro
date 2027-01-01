@@ -22,7 +22,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 基础 | `fengchujiang/lossless-cut`（mifi/lossless-cut 3.36 的 fork），Electron 9 + React 17 + react-scripts 4 + ffmpeg/ffprobe |
+| 基础 | `fengchujiang/lossless-cut-pro`（mifi/lossless-cut 3.36 的 fork），Electron 9 + React 17 + react-scripts 4 + ffmpeg/ffprobe |
 | 改造目标 | 一次导入约 50 条视频，每条独立设置入点/出点、共用单一预览窗口、一键批量导出 |
 | 本仓库新增/重构 | 任务队列与批量导出（`src/task.js`、`src/TaskQueue.jsx`、`App.jsx` 任务层）、Material Design 3 暗色 UI 全套（`src/theme.js`、`src/components/ui.jsx`、`src/components/Icons.jsx`、`src/main.css`）、中英文切换、报错日志系统、全部外链与问题报告功能的移除 |
 | 定位 | 单用户桌面工具（Windows），离线可用，无云端/账号/遥测 |

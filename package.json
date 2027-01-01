@@ -27,11 +27,11 @@
   },
   "author": {
     "name": "Mikael Finstad (original LosslessCut)",
-    "url": "https://github.com/fengchujiang/lossless-cut"
+    "url": "https://github.com/fengchujiang/lossless-cut-pro"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/fengchujiang/lossless-cut.git"
+    "url": "https://github.com/fengchujiang/lossless-cut-pro.git"
   },
   "license": "MIT",
   "devDependencies": {
