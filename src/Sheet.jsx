@@ -1,6 +1,6 @@
 import React, { memo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 
 import { IconButton } from './components/ui';
 import { Close } from './components/Icons';
@@ -60,13 +60,16 @@ const Sheet = memo(({
   }
   wasVisibleRef.current = visible;
 
+  // NOTE: no AnimatePresence here on purpose. In this Electron/Chromium runtime the
+  // exit pass of AnimatePresence never completes, so a closed sheet kept its
+  // full-screen fixed/scrim node mounted at opacity 0 and swallowed every click.
+  // Conditional rendering removes the node synchronously when the sheet closes.
   return (
-    <AnimatePresence>
+    <>
       {visible && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
           style={{ ...containerStyle, zIndex: zIndexRef.current, background: theme.scrim }}
           onClick={onClosePress}
@@ -75,7 +78,6 @@ const Sheet = memo(({
           <motion.div
             initial={{ opacity: 0, scale: 0.96, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
             style={{ ...panelStyle, ...(maxWidth ? { maxWidth } : null), ...style }}
             onClick={(e) => e.stopPropagation()}
@@ -105,7 +107,7 @@ const Sheet = memo(({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </>
   );
 });
 

@@ -30,7 +30,14 @@ const STATUS_TEXT = {
 };
 
 // Status label is translated at render time (keys follow design.md §2.4)
-const statusLabel = (status, t) => t(STATUS_TEXT[status] || String(status));
+// Error rows show the probe failure reason when it is known.
+const statusLabel = (task, t) => {
+  if (task.status === TASK_STATUS.ERROR) {
+    if (task.probeError === 'not-found') return t('File not found');
+    if (task.probeError === 'unsupported') return t('Unsupported file');
+  }
+  return t(STATUS_TEXT[task.status] || String(task.status));
+};
 
 const TaskQueue = memo(({
   tasks,
@@ -281,7 +288,7 @@ const TaskQueue = memo(({
                   {' · '}
                   {segCount} {t('segments')}
                   {' · '}
-                  {statusLabel(task.status, t)}
+                  {statusLabel(task, t)}
                 </div>
               </div>
               <IconButton

@@ -194,6 +194,14 @@ export async function getFormatData(filePath) {
   return JSON.parse(stdout).format;
 }
 
+// ffprobe ran (exit code 1) but could not find the input file. Seen when another program
+// (e.g. a downloader) has not finalized / is still renaming the file under our feet.
+// A failed spawn of ffprobe itself instead has err.code === 'ENOENT' and no exit code.
+export function isProbeFileMissingError(err) {
+  if (!err || err.exitCode == null) return false;
+  return /No such file or directory/i.test(String(err.stderr || ''));
+}
+
 
 export async function getDuration(filePath) {
   return parseFloat((await getFormatData(filePath)).duration);

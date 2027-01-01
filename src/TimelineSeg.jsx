@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 
 import { Delete } from './components/Icons';
 
@@ -60,18 +60,15 @@ const TimelineSeg = memo(({
     >
       <div style={{ alignSelf: 'flex-start', flexShrink: 1, fontSize: 10, fontWeight: 700, lineHeight: '12px', padding: '1px 3px', minWidth: 0, overflow: 'hidden' }}>{segNum + 1}</div>
 
-      <AnimatePresence>
-        {invertCutSegments && (
-          <motion.div
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            exit={{ scale: 0 }}
-            style={{ width: 14, height: 14, flexShrink: 1 }}
-          >
-            <Delete style={{ width: '100%', color: segBorderColor }} size={14} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {invertCutSegments && (
+        <motion.div
+          initial={{ scale: 0 }}
+          animate={{ scale: 1 }}
+          style={{ width: 14, height: 14, flexShrink: 1 }}
+        >
+          <Delete style={{ width: '100%', color: segBorderColor }} size={14} />
+        </motion.div>
+      )}
 
       {name && <div style={{ flexBasis: 4, flexShrink: 1 }} />}
 

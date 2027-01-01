@@ -42,6 +42,8 @@ export function createTask({ filePath, customOutDir }) {
     displayName: undefined,
 
     status: TASK_STATUS.QUEUED,
+    // Set when probing failed and status === ERROR: 'not-found' | 'unsupported' | 'error'
+    probeError: undefined,
 
     // Media info (probed)
     fileFormat: undefined,

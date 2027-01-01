@@ -342,6 +342,36 @@
 
 ## 11. 变更记录
 
+### 2027-01-01 · 修复浮层/弹层退出后不卸载、吞掉中部点击（v1.24）
+
+- **现象**：用真实 356MB 视频（`D:\迅雷下载\1224011\Testfile\Testfile.mp4`）完整回归导入/播放/片段/导出/截帧/缩略图/波形时发现——导出完成（单个、批量、合并）或关闭设置/导出确认弹层后，进度浮层「正在导出…」或弹层以 `opacity: 0` 永久残留在 DOM 中，中央一大片区域被透明层覆盖，`elementFromPoint(390, 300)` 命中的是残留层而非 `<video>`，点击被吞；清空队列后再导入、二次导出也受影响。
+- **根因**：本仓库 `framer-motion` 4 的 `AnimatePresence` 在 `exit` 动画结束后 `onExitComplete` 偶发不被调用，`PresenceChild` 的 `isPresent` 不归零，导致退出节点永不卸载。用 CDP 遍历 React fiber 观察到残留节点的 `PresenceChild` 注册项和 `AnimationState.isActive()` 一直为真，手动触发 `onExitComplete` 才能卸载；不是业务状态（`working` / `visible`）没清空。
+- **修复**：彻底移除全部 4 处 `AnimatePresence` 与 `exit` 动画，改为直接条件渲染，保留 `motion.div` 的 `initial`/`animate` 入场动效：
+  - `src/App.jsx`：导出进度浮层 `{working && <motion.div data-testid="working-overlay" …>}`、右侧栏 `{showSideBar && <motion.div …>}`；删去 `AnimatePresence` import。
+  - `src/Sheet.jsx`：弹层外壳 `{visible && <motion.div …>}`；删去 `AnimatePresence` import。
+  - `src/TimelineSeg.jsx`：倒转片段删除图标 `{invertCutSegments && <motion.div …>}`；删去 `AnimatePresence` import。
+- **验证**：真实 Electron（dev + CDP 9222）+ 真实视频，导出所选并合并 / 修改片段后全部导出 / 设置弹层开关 / 二次导出 均 PASS；导出完成 `overlay:false`、`fixed:0`、`elementFromPoint(390,300)` 命中 `VIDEO`；设置弹层关闭后 `fixedAfterClose:0` 且正文无残留；本次重载后日志零 ERROR；改动文件 ESLint 通过。
+- **附带观察（非缺陷）**：未切割整段导出耗时较长（356MB / 473.92s，约 30s），属正常全量 remux；截帧生成 `.jpeg`、缩略图/波形需切到高级视图，均正常。
+
+### 2027-01-01 · 导入健壮性：探测文件缺失重试 + 失败分类提示 + error 任务重导入重试（v1.23）
+
+- **现象**：导入下载器目录（`D:\迅雷下载\…`）下一条无扩展名中文视频时，`<video>` 报 `MEDIA_ELEMENT_ERROR: Format error`，toast 弹出 `无法运行ffmpeg: Error: Command failed with exit code 1: …ffprobe.exe … -i <路径>` + 整段 ffprobe 版本横幅 + execa 堆栈，`stderr` 末行 `<路径>: No such file or directory`（`logs/error-2027-01-01.log` 13:27:51、13:28:03 两条）；任务落 error 后，文件回到该路径再导入，被「已在任务队列中」拦住无法恢复。
+- **判定**：同一文件/路径在文件存在时 ffprobe 与 `<video>` 均正常（实测 356MB 无扩展名中文路径 → ready，时长 473.92s），失败瞬间文件不在该路径（下载器仍在落盘 / 改名搬移）；旧逻辑既把原始 ffmpeg 输出灌进 toast，又没有恢复入口。
+- **改动**：
+  - `src/ffmpeg.js`：新增 `isProbeFileMissingError(err)`——仅当 ffprobe 真的运行（有 `exitCode`）且 stderr 含 `No such file or directory` 时判为「文件缺失」；ffprobe 自身启动失败（`err.code === 'ENOENT'`、无 exitCode）不算。
+  - `src/App.jsx`：模块级 `PROBE_MISSING_RETRY_DELAY_MS = 600` + `getFormatDataWithMissingRetry`（缺失时等 600ms 重试一次再抛出）；`probeTask` 失败分类 `probeError = 'not-found' | 'unsupported' | 'error'` 写入任务与日志 `details`（完整 stderr/堆栈仍进 `renderer:probe`），toast 只给一行文案：缺失 `文件不存在，或正在被其他程序移动/改名。请稍后重新导入：{{name}}`、退出码 1 非缺失 `无法识别该文件（格式不支持或已损坏）：{{name}}`、其余仍走 `showFfmpegFail`；`onVideoError` 的 `getDuration` 加 try/catch，避免再抛未捕获 rejection。
+  - `src/App.jsx` `userOpenFiles`：重复导入处于 `ERROR` 的任务改为**重新探测**——回 `queued`、清 `probeError`、重新入探测队列（显式打开且非当前任务时切到该任务），不再走「已在任务队列中」。
+  - `src/task.js`：`createTask` 增加 `probeError` 字段。
+  - `src/TaskQueue.jsx`：`statusLabel(task, t)`——error 行副行按 `probeError` 显示「找不到文件」/「不支持的文件格式」，其余仍「打开失败」。
+  - `public/locales/en|zh_Hans/translation.json`：新增 2 条文案键（其余语言回落英文）。
+- **验证**：真实 Electron（dev + CDP 9222）+ 真实 356MB 视频，7 项场景全 PASS（详见 `../lossless-cut-测试用例.md` §7.24）；Jest 5 套件 19 条 PASS；改动文件 ESLint 无新增问题（`App.jsx` 余 4 条既有）。
+
+### 2027-01-01 · 离线加固：关闭内置拼写检查 + 清理失效联网文案键（v1.22）
+
+- **拼写检查**：`public/electron.js` 的 `webPreferences` 新增 `spellcheck: false`（附注释说明离线用途），关闭 Chromium 内置拼写检查，避免按需从 Google 词典 CDN 下载 `.bdic` 词典；这是应用代码之外唯一可能触发的运行期外部请求。
+- **语言包清理**：从 13 个语言包（cs / de / en / es / fr / it / ko / pl / pt_BR / ru / tr / zh_Hans / zh_Hant）删除 5 个已无代码引用的联网文案键共 30 条：`Learn More`、`New version!`、`Download {{version}}`、`For more help and issues, please go to:`、`For usage help and issues, please go to:`；全部语言包 `JSON.parse` 通过。`See <1>Help</1>` 经核实仍被 `src/dialogs.jsx:345` 的 `<Trans>See <b>Help</b></Trans>` 使用、`Press <1>H</1> for help` 仍被 `src/NoFileLoaded.jsx:58` 使用，保留不删。
+- **验证**：`node --check public/electron.js` 通过；13 个 `translation.json` JSON 合法且目标键计数为 0、保留键仍在；`git diff --stat` 为 14 文件 +3 / -30。
+
 ### 2027-01-01 · 全面端到端测试（t0~t7）与 10 项缺陷修复（v1.21）
 
 - **测试方式**：真实 Electron（dev 模式 + CDP 9222）驱动完整界面与真实 ffmpeg/ffprobe，`.tmp-e2e/` 下 8 个脚本 t0~t7 共 **405 项断言全部 PASS、0 未捕获异常**：t0 壳层/设置/菜单/帮助 77、t1 导入/队列/重命名/清空 53、t2 播放/时间轴/片段/快捷键/项目文件 62、t3 导出确认页/模板/导出/失败 43、t4 批量导出/失败隔离/重命名导出 30、t5 截帧/轨道/元数据/外轨 40、t6 工具菜单/分段/合并/转换/偏移/简单模式/语言/快捷键/关闭/修复时长/清理/窄窗 53、t7 报错日志专项 47。

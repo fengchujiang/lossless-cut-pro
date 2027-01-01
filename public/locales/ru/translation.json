@@ -194,7 +194,6 @@
     "Step backward 1 frame": "Шаг назад на 1 кадр",
     "Seeking": "искать",
     "Keyboard & mouse shortcuts": "Сочетания клавиш и мыши",
-    "For more help and issues, please go to:": "Для получения дополнительной помощи и проблем перейдите по ссылке:",
     "Lossless cutting is not an exact science. For some codecs and files it just works. For others you may need to trial and error depending on the codec, keyframes etc to get the best cut.": "Резка без потерь - это не точная наука. Для некоторых кодеков и файлов это просто работает. Для других вам может потребоваться метод проб и ошибок в зависимости от кодека, ключевых кадров и т. д., Чтобы получить лучший результат.",
     "Common problems": "Общие проблемы",
     "We are on the first keyframe": "Мы на первом ключевом кадре",

@@ -52,6 +52,9 @@ function createWindow() {
       enableRemoteModule: true,
       contextIsolation: false,
       nodeIntegration: true,
+      // Keep the app strictly offline: disable Chromium's builtin spellchecker,
+      // which may otherwise download dictionaries from Google's CDN on demand.
+      spellcheck: false,
       // https://github.com/electron/electron/issues/5107
       webSecurity: !isDev,
     },

@@ -86,8 +86,8 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe .
 - **数据结构**（`src/task.js`）：每个任务 `createTask({ id, filePath, customOutDir })`，含 `status`、媒体信息（`duration`/`mainStreams`/`fileFormat`…）、剪辑数据（`cutSegments`/`disabledSegmentIds`/`copyStreamIdsForPath`）、导出设置（`keyframeCut`/`rotation`/`outSegTemplate`）、显示名 `displayName`、导出结果（`status`/`exportedAt`/`outputFiles`）。
 - **状态机**：`queued → probing → ready/error`；`ready → exporting → done/failed`。单文件失败不中断批量。
 - **App 级状态**（`src/App.jsx`）：`tasks[]` + `activeTaskId`。切换任务 = `commitCurrentTask()`（把编辑器状态经 `captureTaskFromState` 拍快照、`mergeTaskSnapshot` 合并回任务，编辑字段未变则保留原导出状态）→ `activateTask()` + `hydrateFromTask()`（把任务字段灌回编辑器 state）。
-- **导入**（`userOpenFiles`）：多选/拖入/菜单/顶栏「打开」统一入口。路径归一化（Windows 小写）去重；显式打开时保存当前快照并激活首个新任务；重复打开已入队文件 → 跳转到该任务并提示「已在任务队列中」；队列「导入更多」传 `activateFirst: false` 只追加不打断。
-- **后台探测队列**（`runProbeQueue`/`probeTask`）：并发 4，入列即显示、探测完置 ready 并自动 hydrate；失败任务标 error，其余继续。
+- **导入**（`userOpenFiles`）：多选/拖入/菜单/顶栏「打开」统一入口。路径归一化（Windows 小写）去重；显式打开时保存当前快照并激活首个新任务；重复打开已入队文件 → 跳转到该任务并提示「已在任务队列中」；**重复导入处于 error 状态的任务改为重新探测**（回 queued、清 `probeError`、重新入探测队列，显式打开时切到该任务），文件恢复可用/改回原名后直接重导即可，不会再卡在「已在任务队列中」；队列「导入更多」传 `activateFirst: false` 只追加不打断。
+- **后台探测队列**（`runProbeQueue`/`probeTask`）：并发 4，入列即显示、探测完置 ready 并自动 hydrate；失败任务标 error，其余继续。**探测失败分类**（`ffmpeg.js` 的 `isProbeFileMissingError`）：ffprobe 报文件不在（stderr `No such file or directory`，常见于下载器尚未落盘 / 正在改名搬移）时先等 600ms 重试一次，仍失败才置 error 并记 `task.probeError = 'not-found'`；ffprobe 退出码 1 且非缺失 → `'unsupported'`；其他 → `'error'`。对应 toast 改为一行可读文案（缺失：`文件不存在，或正在被其他程序移动/改名。请稍后重新导入：{{name}}`；不支持：`无法识别该文件（格式不支持或已损坏）：{{name}}`），**不再把 ffprobe 整段版本横幅与堆栈塞进 toast**；完整 stderr/堆栈仍写入日志 `renderer:probe` 的 details。`onVideoError` 里取时长加 try/catch，避免文件缺失时再抛未捕获 rejection。
 - **批量导出**（`exportAll`）：先快照当前编辑 → 筛 ready 且有可导出片段的任务 → 未切割文件一次性弹「XX 视频还没切割」确认 → 整批共用一个导出时间戳，逐任务调 `cutMultiple`（`src/hooks/useFfmpegOperations.js`，显式收 `filePath` 参数），加权总进度（按总片段数），失败隔离（failed 不中断、已产出保留）。
 - **懒加载缓存**：dummy video / 关键帧 / 波形只对激活任务生成，LRU 上限 5；其他任务时间轴用简化显示。
 - **持久化**：每个任务的片段自动存 `*-llc-edl.csv`（`src/edlStore.js`，按 `customOutDir` 隔离，`customOutDir` 未设则落源文件目录）；偏好存 `%APPDATA%/LosslessCut/config.json`（`public/configStore.js`，含各默认值表）。
@@ -112,7 +112,7 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe .
 ### 3.5 中英文与菜单
 
 - 语言仅 `zh` / `en` 两项（`src/util/language.js` 的 `getUiLanguage()` 把任何历史值折叠为二者）；顶栏分段按钮与设置下拉写同一偏好，原生菜单（`public/menu.js`）同源切换；SweetAlert 按钮文字运行期取当前语言（`src/swalLocalize.js`）。
-- 已移除：全部外链（版本检查、mifi 横幅/iframe、GitHub/mailto 链接、devtools 联网安装）与「报告错误」整套功能。程序运行期不发任何外部请求。
+- 已移除：全部外链（版本检查、mifi 横幅/iframe、GitHub/mailto 链接、devtools 联网安装）与「报告错误」整套功能；`public/electron.js` 的 `webPreferences.spellcheck: false` 关闭 Chromium 内置拼写检查（避免按需从 Google CDN 下载词典）；13 个语言包中 5 个已无引用的联网文案键（`Learn More`、`New version!`、`Download {{version}}`、`For more help and issues, please go to:`、`For usage help and issues, please go to:`）已清除；`See <1>Help</1>` 仍被导出失败弹窗使用、`Press <1>H</1> for help` 仍被空态使用，均保留。程序运行期不发任何外部请求。
 
 ---
 
@@ -147,7 +147,7 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe .
 | 「导入更多」按钮 | 追加文件入队（不切换当前编辑） |
 | 「清空任务队列」`DeleteSweep`（danger） | 确认弹窗（提示未导出片段数、声明磁盘文件不删）后清空整个队列与编辑器，不删磁盘文件 |
 | 「收起」`ChevronLeft` | 折叠为左侧竖条，再点展开（状态由 App 管理，底栏宽度联动） |
-| 队列行（点击激活） | 状态点（probing/ready/error/exporting/done/failed）+ 文件名 + 时长·片段数副行 |
+| 队列行（点击激活） | 状态点（probing/ready/error/exporting/done/failed）+ 文件名 + 时长·片段数副行；error 行副行状态按 `task.probeError` 显示「找不到文件」/「不支持的文件格式」，其余仍为「打开失败」 |
 | 行内「编辑文件名」铅笔图标（名称前） | 进入行内重命名；双击名称同效。Enter/失焦提交、Esc 取消、清空恢复原名 |
 | 行内「从队列移除」按钮 | 移除单个任务（有未导出片段时确认）；移除激活任务自动切到相邻任务 |
 
@@ -191,7 +191,7 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe .
 | 导出选项（`ExportConfirm`，660） | 输出格式、轨道选择 chip、文件名模板编辑器（`OutSegTemplateEditor`，含 `${TIMESTAMP}` 等变量与文件名预览）、MOV 快速开始、保留 MOV 数据等；底部「导出」 |
 | 帮助（`HelpSheet`，780） | 快捷键与说明；打开途径：H 键、应用菜单「帮助 → 查看帮助和快捷键」（顶栏已无帮助按钮） |
 | 轨道（`StreamsSelector`） | 每条流的拷贝开关、主/外轨选择、元数据查看编辑 |
-| 导出进度浮层（`working`） | 居中卡片：Lottie 动画（裁剪 viewBox）、状态文字、进度条、百分比；无遮罩不可关闭 |
+| 导出进度浮层（`working`） | 居中卡片：Lottie 动画（裁剪 viewBox）、状态文字、进度条、百分比；无遮罩不可关闭。直接条件渲染 `{working && <motion.div …>}`（只用 `initial`/`animate` 入场，**不用 `AnimatePresence`/`exit`**）：本仓库 framer-motion 4 的 `AnimatePresence` 退出动画 `onExitComplete` 偶发不触发，节点会以 `opacity:0` 永久残留并拦截中部点击；同理侧边栏、`Sheet` 弹层、`TimelineSeg` 删除图标均直出条件渲染 |
 | SweetAlert 对话框（`dialogs.jsx`） | 确认/输入/单选/错误等；M3 统一暗色主题，图标为 CSS mask 渲染的同源描边路径 |
 
 ---
@@ -210,6 +210,9 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe .
 | v1.19 | 2027-01-01 | 逐帧长按改串行 seek（上一帧呈现后再发下一次），预览逐帧跟随 |
 | v1.20 | 2027-01-01 | 顶栏移除「帮助」图标（帮助弹层仅经 H 键与应用菜单打开） |
 | v1.21 | 2027-01-01 | 全量端到端测试 t0~t7（405 项断言全 PASS）并修复 10 项缺陷：空 video src 资源错误、invertTimelineScroll 默认值、倒转 0ms 空片段、多层 Sheet zIndex、模板拦 `/\`、导出失败残留清理、编辑已导出任务 outputFiles、日志噪声过滤 ×2、删除片段后 currentSegIndex 越界 |
+| v1.22 | 2027-01-01 | 离线加固：`webPreferences.spellcheck: false` 关闭内置拼写检查词典下载；清除 13 个语言包中 5 个失效联网文案键（30 条） |
+| v1.23 | 2027-01-01 | 探测鲁棒性：ffprobe 报文件缺失（`No such file or directory`）先等 600ms 重试一次再失败；探测失败分类 `probeError`（not-found/unsupported/error）+ 一行 toast 替代 ffprobe 整段横幅（完整 stderr 仍进日志）；重新导入 error 任务改为重新探测（不再卡「已在任务队列中」）；`onVideoError` 取时长加 try/catch |
+| v1.24 | 2027-01-01 | 修复工作浮层不卸载：导出（单个/批量/合并）或关闭弹层后「正在导出…」卡片/弹层以 `opacity:0` 永久残留并拦截中部点击——根因 framer-motion 4 `AnimatePresence` 的 `onExitComplete` 不触发；彻底移除 `App.jsx`/`Sheet.jsx`/`TimelineSeg.jsx` 中全部 4 处 `AnimatePresence`，改直接条件渲染（保留 `motion` 入场动画） |
 
 > 各项的详细改动内容与验证数据见 `design.md` §11 变更记录与 `../lossless-cut-测试用例.md` §7。
 

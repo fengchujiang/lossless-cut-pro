@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import Swal from 'sweetalert2';
 import Lottie from 'react-lottie-player';
 import { useStateWithHistory } from 'react-use/lib/useStateWithHistory';
@@ -40,7 +40,7 @@ import allOutFormats from './outFormats';
 import { captureFrameFromTag, captureFrameFfmpeg } from './capture-frame';
 import {
   defaultProcessedCodecTypes, getStreamFps, isCuttingStart, isCuttingEnd,
-  getDefaultOutFormat, getFormatData, renderThumbnails as ffmpegRenderThumbnails,
+  getDefaultOutFormat, getFormatData, isProbeFileMissingError, renderThumbnails as ffmpegRenderThumbnails,
   extractStreams, getAllStreams,
   isStreamThumbnail, isAudioSupported, isIphoneHevc, tryReadChaptersToEdl,
   getDuration, getTimecodeFromStreams, createChaptersFromSegments,
@@ -106,6 +106,20 @@ const { md: menuRowPadding } = space;
 const zoomMax = 2 ** 14;
 
 const videoStyle = { width: '100%', height: '100%', objectFit: 'contain' };
+
+// A downloader (or a move/rename in Explorer) can leave a file briefly unavailable even
+// though it existed a moment ago. When ffprobe reports the input as missing, wait a
+// little and try once more before declaring the file unreadable.
+const PROBE_MISSING_RETRY_DELAY_MS = 600;
+async function getFormatDataWithMissingRetry(fp) {
+  try {
+    return await getFormatData(fp);
+  } catch (err) {
+    if (!isProbeFileMissingError(err)) throw err;
+    await new Promise((resolve) => { setTimeout(resolve, PROBE_MISSING_RETRY_DELAY_MS); });
+    return getFormatData(fp);
+  }
+}
 
 
 const App = memo(() => {
@@ -1629,10 +1643,10 @@ const App = memo(() => {
   const probeTask = useCallback(async (task) => {
     const fp = task.filePath;
 
-    updateTask(task.id, { status: TASK_STATUS.PROBING });
+    updateTask(task.id, { status: TASK_STATUS.PROBING, probeError: undefined });
 
     try {
-      const fd = await getFormatData(fp);
+      const fd = await getFormatDataWithMissingRetry(fp);
       const ff = await getDefaultOutFormat(fp, fd);
       if (!ff) {
         updateTask(task.id, { status: TASK_STATUS.ERROR });
@@ -1685,15 +1699,28 @@ const App = memo(() => {
 
       return { ...task, ...readyPatch };
     } catch (err) {
+      const fileMissing = isProbeFileMissingError(err);
+      const unsupported = !fileMissing && err && err.exitCode === 1;
+      let probeError = 'error';
+      if (fileMissing) probeError = 'not-found';
+      else if (unsupported) probeError = 'unsupported';
+      // Full ffprobe stderr / stack stays in the log; the user only gets a one-line hint.
       logError({
         category: 'probe',
         message: err && err.message ? err.message : 'Failed to probe task',
         error: err,
-        details: { filePath: fp },
+        details: { filePath: fp, probeError },
       });
       console.error('Failed to probe task', fp, err);
-      updateTask(task.id, { status: TASK_STATUS.ERROR });
-      if (!isWindows || err.code !== 'ENOENT') showFfmpegFail(err);
+      updateTask(task.id, { status: TASK_STATUS.ERROR, probeError });
+      const name = getTaskFileName(task);
+      if (fileMissing) {
+        errorToast(i18n.t('The file is missing or is being moved by another program. Please import it again: {{name}}', { name }));
+      } else if (unsupported) {
+        errorToast(i18n.t('Cannot recognize this media file (unsupported format or corrupted): {{name}}', { name }));
+      } else {
+        showFfmpegFail(err);
+      }
       return undefined;
     }
   }, [getEdlFilePath, outFormatLocked, updateTask]);
@@ -2186,6 +2213,7 @@ const App = memo(() => {
     // opened one after another accumulate instead of silently replacing each other
     // and the queue panel / batch export are always available.
     const newTasks = [];
+    const retryTasks = [];
     const existingByPath = new Map(tasks.map((task) => [queuePathKey(task.filePath), task]));
     const seen = new Set();
     let firstDuplicate;
@@ -2193,9 +2221,17 @@ const App = memo(() => {
     for (const fp of filePaths) { // eslint-disable-line no-restricted-syntax
       const key = queuePathKey(fp);
       if (seen.has(key) || existingByPath.has(key)) {
-        // Re-opening a file that is already queued should take the user to it,
-        // instead of looking as if the import did nothing.
-        if (!firstDuplicate) firstDuplicate = existingByPath.get(key) || tasks.find((t) => queuePathKey(t.filePath) === key);
+        const existingTask = existingByPath.get(key);
+        // A task that failed to probe (e.g. the file was still being downloaded or
+        // moved) gets another chance when the same file is imported again, instead of
+        // being silently ignored as "already in the queue".
+        if (existingTask && existingTask.status === TASK_STATUS.ERROR) {
+          if (!retryTasks.some((t) => t.id === existingTask.id)) retryTasks.push(existingTask);
+        } else if (!firstDuplicate) {
+          // Re-opening a file that is already queued should take the user to it,
+          // instead of looking as if the import did nothing.
+          firstDuplicate = existingTask || tasks.find((t) => queuePathKey(t.filePath) === key);
+        }
         seen.add(key);
         continue; // eslint-disable-line no-continue
       }
@@ -2223,18 +2259,21 @@ const App = memo(() => {
       newTasks.push(createTask({ filePath: fp, customOutDir: newCustomOutDir }));
     }
 
-    if (newTasks.length > 0) {
-      setTasks((prev) => [...prev, ...newTasks]);
+    retryTasks.forEach((task) => updateTask(task.id, { status: TASK_STATUS.QUEUED, probeError: undefined }));
+
+    if (newTasks.length > 0 || retryTasks.length > 0) {
+      if (newTasks.length > 0) setTasks((prev) => [...prev, ...newTasks]);
 
       // Show the first opened file in the editor. The probe queue refreshes its
       // metadata via hydrateFromTask as soon as ffprobe finishes.
-      if (activateFirst || !activeTaskId) {
+      const taskToActivate = newTasks[0] || retryTasks[0];
+      if (taskToActivate && (activateFirst || !activeTaskId) && taskToActivate.id !== activeTaskId) {
         commitCurrentTask();
-        setActiveTaskId(newTasks[0].id);
-        hydrateFromTask(newTasks[0]);
+        setActiveTaskId(taskToActivate.id);
+        hydrateFromTask({ ...taskToActivate, status: TASK_STATUS.QUEUED, probeError: undefined });
       }
 
-      enqueueProbe(newTasks);
+      enqueueProbe([...newTasks, ...retryTasks]);
       return;
     }
 
@@ -2243,7 +2282,7 @@ const App = memo(() => {
       else if (activateFirst && firstDuplicate.status === TASK_STATUS.READY && firstDuplicate.id === activeTaskId) setTaskQueueCollapsed(false);
       toast.fire({ icon: 'info', title: i18n.t('Already in the task queue') });
     }
-  }, [activeTaskId, activateTask, assureOutDirAccess, commitCurrentTask, enqueueProbe, hydrateFromTask, queuePathKey, tasks]);
+  }, [activeTaskId, activateTask, assureOutDirAccess, commitCurrentTask, enqueueProbe, hydrateFromTask, queuePathKey, tasks, updateTask]);
 
   // Top-bar "Open" button: identical to File ▸ Open (native dialog, multi-select,
   // files are appended to the task queue).
@@ -2352,7 +2391,14 @@ const App = memo(() => {
     if (error.code === MEDIA_ERR_SRC_NOT_SUPPORTED && !usingDummyVideo) {
       console.error('MEDIA_ERR_SRC_NOT_SUPPORTED');
       if (hasVideo) {
-        if (isDurationValid(await getDuration(filePath))) {
+        // The source may be gone (moved/unplugged); probing again must not throw uncaught
+        let fileDuration;
+        try {
+          fileDuration = await getDuration(filePath);
+        } catch (err) {
+          console.error('Failed to get duration for preview decision', err);
+        }
+        if (isDurationValid(fileDuration)) {
           showToast();
           await tryCreateDummyVideo();
         }
@@ -2846,85 +2892,91 @@ const App = memo(() => {
 
       {!isFileOpened && <NoFileLoaded topBarHeight={topBarHeight} bottomBarHeight={bottomBarHeight} toggleHelp={toggleHelp} currentCutSeg={currentCutSeg} simpleMode={simpleMode} toggleSimpleMode={toggleSimpleMode} />}
 
-      <AnimatePresence>
-        {working && (
-          <div style={{
+      {working && (
+        // Deliberately NOT wrapped in AnimatePresence: its exit pass never completes
+        // in this Electron build, so the exited (opacity 0) overlay stays mounted and
+        // keeps an invisible layer over the preview that swallows every click.
+        <motion.div
+          key="working-overlay"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.18 }}
+          style={{
             position: 'absolute', zIndex: 1, bottom: bottomBarHeight, top: topBarHeight, left: 0, right: 0, display: 'flex', justifyContent: 'center', alignItems: 'center',
           }}
+        >
+          <motion.div
+            data-testid="working-overlay"
+            role="status"
+            aria-live="polite"
+            aria-label={working}
+            style={{
+              background: theme.surfaceContainerHigh,
+              border: `1px solid ${theme.outlineVariant}`,
+              boxShadow: elevation[3],
+              borderRadius: metrics.dialogRadius,
+              padding: `${space.xl}px ${space.xxl}px`,
+              color: theme.onSurface,
+              textAlign: 'center',
+              minWidth: 240,
+              boxSizing: 'border-box',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+            }}
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
           >
-            <motion.div
-              data-testid="working-overlay"
-              role="status"
-              aria-live="polite"
-              aria-label={working}
-              style={{
-                background: theme.surfaceContainerHigh,
-                border: `1px solid ${theme.outlineVariant}`,
-                boxShadow: elevation[3],
-                borderRadius: metrics.dialogRadius,
-                padding: `${space.xl}px ${space.xxl}px`,
-                color: theme.onSurface,
-                textAlign: 'center',
-                minWidth: 240,
-                boxSizing: 'border-box',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-              }}
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-            >
-              {/* The animation JSON is authored on an 800×600 canvas whose visible art
+            {/* The animation JSON is authored on an 800×600 canvas whose visible art
                   only spans x 231..574 / y 207..462; the cropped 4:3 viewBox (centred
                   on the art) fills this 4:3 slot, so the glyph neither floats tiny in
                   the mostly-empty canvas nor gets pushed off the card axis. */}
+            <div
+              data-testid="working-icon"
+              style={{ width: workingIconSize.width, height: workingIconSize.height, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+            >
+              <Lottie
+                options={{ loop: true, autoplay: true, animationData: loadingLottie }}
+                rendererSettings={workingIconRendererSettings}
+                loop
+                animationData={loadingLottie}
+                play
+                style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
+              />
+            </div>
+
+            <div data-testid="working-label" style={{ ...typography.titleMedium, marginTop: space.md, color: theme.onSurface }}>
+              {`${working}…`}
+            </div>
+
+            {(cutProgress != null) && (
+            <>
               <div
-                data-testid="working-icon"
-                style={{ width: workingIconSize.width, height: workingIconSize.height, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                data-testid="working-progress-track"
+                style={{ width: '100%', height: 4, marginTop: space.md, borderRadius: 2, background: theme.surfaceContainerHighest, overflow: 'hidden' }}
               >
-                <Lottie
-                  options={{ loop: true, autoplay: true, animationData: loadingLottie }}
-                  rendererSettings={workingIconRendererSettings}
-                  loop
-                  animationData={loadingLottie}
-                  play
-                  style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
+                <div
+                  style={{
+                    width: `${Math.max(0, Math.min(100, cutProgress * 100))}%`,
+                    height: '100%',
+                    borderRadius: 2,
+                    background: theme.primary,
+                    transition: 'width 120ms linear',
+                  }}
                 />
               </div>
-
-              <div data-testid="working-label" style={{ ...typography.titleMedium, marginTop: space.md, color: theme.onSurface }}>
-                {`${working}…`}
+              <div
+                data-testid="working-percent"
+                style={{ ...typography.labelMedium, marginTop: space.sm, fontVariantNumeric: 'tabular-nums', color: theme.onSurfaceVariant }}
+              >
+                {`${(cutProgress * 100).toFixed(1)}%`}
               </div>
-
-              {(cutProgress != null) && (
-                <>
-                  <div
-                    data-testid="working-progress-track"
-                    style={{ width: '100%', height: 4, marginTop: space.md, borderRadius: 2, background: theme.surfaceContainerHighest, overflow: 'hidden' }}
-                  >
-                    <div
-                      style={{
-                        width: `${Math.max(0, Math.min(100, cutProgress * 100))}%`,
-                        height: '100%',
-                        borderRadius: 2,
-                        background: theme.primary,
-                        transition: 'width 120ms linear',
-                      }}
-                    />
-                  </div>
-                  <div
-                    data-testid="working-percent"
-                    style={{ ...typography.labelMedium, marginTop: space.sm, fontVariantNumeric: 'tabular-nums', color: theme.onSurfaceVariant }}
-                  >
-                    {`${(cutProgress * 100).toFixed(1)}%`}
-                  </div>
-                </>
-              )}
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+            </>
+            )}
+          </motion.div>
+        </motion.div>
+      )}
 
       <div className="no-user-select" style={{ position: 'absolute', top: topBarHeight, left: queueWidth, right: sideBarWidth, bottom: bottomBarHeight, visibility: !isFileOpened ? 'hidden' : undefined, background: '#000', overflow: 'hidden' }} onWheel={onTimelineWheel}>
         {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
@@ -3002,44 +3054,41 @@ const App = memo(() => {
             )}
           </div>
 
-          <AnimatePresence>
-            {showSideBar && (
-              <motion.div
-                style={{ position: 'absolute', width: sideBarWidth, right: 0, bottom: bottomBarHeight, top: topBarHeight, background: theme.surfaceContainerLow, borderLeft: `1px solid ${theme.outlineVariant}`, color: theme.onSurface, display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}
-                initial={{ x: sideBarWidth }}
-                animate={{ x: 0 }}
-                exit={{ x: sideBarWidth }}
-              >
-                <SegmentList
-                  simpleMode={simpleMode}
-                  currentSegIndex={currentSegIndexSafe}
-                  outSegments={outSegments}
-                  cutSegments={apparentCutSegments}
-                  getFrameCount={getFrameCount}
-                  formatTimecode={formatTimecode}
-                  invertCutSegments={invertCutSegments}
-                  onSegClick={setCurrentSegIndex}
-                  updateSegOrder={updateSegOrder}
-                  updateSegOrders={updateSegOrders}
-                  onLabelSegmentPress={onLabelSegmentPress}
-                  currentCutSeg={currentCutSeg}
-                  segmentAtCursor={segmentAtCursor}
-                  addCutSegment={addCutSegment}
-                  removeCutSegment={removeCutSegment}
-                  toggleSideBar={toggleSideBar}
-                  splitCurrentSegment={splitCurrentSegment}
-                  enabledOutSegmentsRaw={enabledOutSegmentsRaw}
-                  enabledOutSegments={enabledOutSegments}
-                  onExportSingleSegmentClick={onExportSingleSegmentClick}
-                  onExportSegmentEnabledToggle={onExportSegmentEnabledToggle}
-                  onExportSegmentDisableAll={onExportSegmentDisableAll}
-                  onExportSegmentEnableAll={onExportSegmentEnableAll}
-                  jumpSegStart={jumpSegStart}
-                  jumpSegEnd={jumpSegEnd}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {showSideBar && (
+            <motion.div
+              style={{ position: 'absolute', width: sideBarWidth, right: 0, bottom: bottomBarHeight, top: topBarHeight, background: theme.surfaceContainerLow, borderLeft: `1px solid ${theme.outlineVariant}`, color: theme.onSurface, display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}
+              initial={{ x: sideBarWidth }}
+              animate={{ x: 0 }}
+            >
+              <SegmentList
+                simpleMode={simpleMode}
+                currentSegIndex={currentSegIndexSafe}
+                outSegments={outSegments}
+                cutSegments={apparentCutSegments}
+                getFrameCount={getFrameCount}
+                formatTimecode={formatTimecode}
+                invertCutSegments={invertCutSegments}
+                onSegClick={setCurrentSegIndex}
+                updateSegOrder={updateSegOrder}
+                updateSegOrders={updateSegOrders}
+                onLabelSegmentPress={onLabelSegmentPress}
+                currentCutSeg={currentCutSeg}
+                segmentAtCursor={segmentAtCursor}
+                addCutSegment={addCutSegment}
+                removeCutSegment={removeCutSegment}
+                toggleSideBar={toggleSideBar}
+                splitCurrentSegment={splitCurrentSegment}
+                enabledOutSegmentsRaw={enabledOutSegmentsRaw}
+                enabledOutSegments={enabledOutSegments}
+                onExportSingleSegmentClick={onExportSingleSegmentClick}
+                onExportSegmentEnabledToggle={onExportSegmentEnabledToggle}
+                onExportSegmentDisableAll={onExportSegmentDisableAll}
+                onExportSegmentEnableAll={onExportSegmentEnableAll}
+                jumpSegStart={jumpSegStart}
+                jumpSegEnd={jumpSegEnd}
+              />
+            </motion.div>
+          )}
         </>
       )}
 
