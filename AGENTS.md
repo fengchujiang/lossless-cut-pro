@@ -155,7 +155,7 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe .
 
 悬浮胶囊：轨道显示切换（波形 `GraphicEq` / 缩略图 `ViewCarousel` / 关键帧 `Key`）。时间轴支持滚轮缩放（方向可在设置反转）、拖动播放头、片段拖拽调点；时间码胶囊 12px 等宽数字。
 
-波形：可见窗口 ≤30 分钟（`waveformMaxWindow=1800`）即渲染，覆盖**整个可见时间轴**（窗口 = `max(60, zoomedDuration)`，锚定 `zoomWindowStartTime` 可见窗中心，随滚动/缩放 500ms 防抖重渲染，渲染期间旧波形保留；`pendingRerunRef` 保证渲染中依赖变化会在完成后补一轮）；超过 30 分钟在时间轴行内显示「放大以查看波形」，首次渲染未出图前显示「正在渲染波形…」（两个提示均 `bottom:0` 贴在时间轴行上、`pointerEvents:none` 不挡点击）。
+波形：有音轨且时长有效时，点击「显示波形」必定出图，无需先放大。可见时长 ≤30 分钟（`waveformDetailWindow=1800`）时渲染**整个可见时间轴**（窗口 = `max(60, zoomedDuration)`，锚点 `zoomWindowStartTime + window/2`），随滚动/缩放 500ms 防抖重渲染（渲染期间旧波形保留；`pendingRerunRef` 保存最新一轮 `run`，依赖变化不丢失也不使用陈旧闭包）；可见时长 >30 分钟（如 48 分钟长视频在 1x 缩放下）改为**整段概览**一次渲染（`window = duration`、锚点 `duration/2`），PNG 铺满全时间轴，缩放进入 30 分钟内自动切回细节渲染。首次出图前时间轴行内显示「正在渲染波形…」，ffmpeg 失败时显示「无法生成波形」；两个提示均 `bottom:0` 贴时间轴行、`pointerEvents:none` 不挡点击。
 
 ### 4.5 控制条（`TimelineControls.jsx`，44px；高级视图第二行 32px）
 
@@ -216,6 +216,7 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe .
 | v1.23 | 2027-01-01 | 探测鲁棒性：ffprobe 报文件缺失（`No such file or directory`）先等 600ms 重试一次再失败；探测失败分类 `probeError`（not-found/unsupported/error）+ 一行 toast 替代 ffprobe 整段横幅（完整 stderr 仍进日志）；重新导入 error 任务改为重新探测（不再卡「已在任务队列中」）；`onVideoError` 取时长加 try/catch |
 | v1.24 | 2027-01-01 | 修复工作浮层不卸载：导出（单个/批量/合并）或关闭弹层后「正在导出…」卡片/弹层以 `opacity:0` 永久残留并拦截中部点击——根因 framer-motion 4 `AnimatePresence` 的 `onExitComplete` 不触发；彻底移除 `App.jsx`/`Sheet.jsx`/`TimelineSeg.jsx` 中全部 4 处 `AnimatePresence`，改直接条件渲染（保留 `motion` 入场动画） |
 | v1.25 | 2027-01-01 | 修复「显示波形」长素材不出波形：原阈值要求可见时长 <480s（60×8），600s 素材点击后只有一行空白 + 提示条错位悬浮在视频上；改为波形覆盖整个可见时间轴（窗口 = `max(60, zoomedDuration)`，跟随 `zoomWindowStartTime`，上限 `waveformMaxWindow=1800`），提示条改贴时间轴行内，新增「正在渲染波形…」加载提示（en/zh_Hans 各 +1 键） |
+| v1.26 | 2027-01-01 | 修复「显示波形」对超长视频（实测 2920s）仍只显示「放大以查看波形」：取消放大前置门槛，可见时长 >1800s 时一次渲染整段概览波形并铺满全时间轴，≤1800s 时按可见窗渲染细节；`pendingRerunRef` 改存最新 `run` 杜绝陈旧闭包；ffmpeg 失败新增「无法生成波形」提示（en/zh_Hans 各 +1 键） |
 
 > 各项的详细改动内容与验证数据见 `design.md` §11 变更记录与 `../lossless-cut-测试用例.md` §7。
 

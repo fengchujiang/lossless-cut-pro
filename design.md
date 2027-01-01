@@ -342,6 +342,17 @@
 
 ## 11. 变更记录
 
+### 2027-01-01 · 修复超长视频点击「显示波形」仍无波形（v1.26）
+
+- **现象**：真实 1.1GB / 2920s（48:40）视频，点击「显示波形」后按钮已激活、时间轴只多出一行空白并显示「放大以查看波形」，没有任何波形；129s 视频同操作波形正常。CDP 实测长视频 `blob:` 波形 `<img>` 数量 0、提示条 rect y=375。
+- **根因**：v1.25 把阈值放宽到 `zoomedDuration < waveformMaxWindow = 1800`，但仍是「超过就完全不渲染」的硬门槛。1x 缩放下 `zoomedDuration = duration = 2920.251 > 1800`，`calcShouldShowWaveform` 返回 false，`useWaveform` 的 `shouldRun()` 直接 return；用户看到的空白行 + 放大提示就是设计里的"预期行为"，与「点击应显示这个视频的音频波形」的诉求冲突。ffmpeg 管线本身无问题：同一文件以 `-t 2920` 跑两段管线 2.6s 出 640×120 PNG，包络清晰。
+- **修复**（视觉规格不变：波形轨高 36px、白色波形 `waveformColor=#ffffff`、两个提示条 12px `onSurfaceVariant` 居中贴时间轴行）：
+  - `src/App.jsx`：`waveformMaxWindow` → `waveformDetailWindow = 1800`（语义改为「细节渲染窗口上限」）；`calcShouldShowWaveform` 删除，`shouldShowWaveform = zoomedDuration != null`；向 `useWaveform` 传 `duration: durationSafe` 与 `waveformDetailWindow`，向 `Timeline` 传 `waveformError`。
+  - `src/hooks/useWaveform.js`：新增 `renderWindow` / `renderAroundTime` 派生值——可见时长 ≤1800s 用 `max(60, zoomedDuration)` + `zoomWindowStartTime + window/2`（细节模式）；>1800s 用 `duration` + `duration/2`（整段概览）。防抖依赖改为这两个派生值，概览模式下缩放/滚动不再触发重复解码；`pendingRerunRef` 由布尔标记改为保存最新 `run` 函数，避免渲染中依赖变化后用陈旧闭包补跑；新增 `waveformError` 返回值。
+  - `src/Timeline.jsx`：「放大以查看波形」提示分支替换为「无法生成波形」错误提示（`waveformError && !waveform`），加载提示保持 `waveformLoading && !waveform`；两者样式沿用 `bottom:0` + `pointerEvents:'none'`。
+  - 语言包：`public/locales/{en,zh_Hans}/translation.json` 各 +1 键 `Failed to render waveform`（无法生成波形）。
+- **性能口径**：`showwavespic=s=640x120` 固定 640 列，长视频每列代表约 4.6s 音频，仍保留有效包络；48 分钟单声道 AAC 实测整段解码 2.6s，缩放进入 30 分钟内后按可见窗重渲染、细节随缩放提升。
+
 ### 2027-01-01 · 修复「显示波形」长素材不出波形（v1.25）
 
 - **现象**：点击「显示波形」按钮后不显示音频波形。CDP 复现：4s 短素材波形正常；600s 素材点击后按钮已激活、时间轴多出一行空白，无任何波形，也无任何报错（`logs/` 零 ERROR，ffmpeg 管线单独直跑正常出 PNG）。

@@ -91,10 +91,10 @@ const { focusWindow } = electron.remote.require('./electron');
 
 
 const ffmpegExtractWindow = 60;
-// Waveform covers the whole visible timeline (capped): beyond this visible duration the
-// ffmpeg decode cost grows too much, so we ask the user to zoom in instead.
-const waveformMaxWindow = 1800;
-const calcShouldShowWaveform = (zoomedDuration) => (zoomedDuration != null && zoomedDuration < waveformMaxWindow);
+// Waveform always renders when the user enables it. When the visible window is at most
+// this long we decode just that window for detail; beyond it we decode the whole file
+// once as an overview (showwavespic is fixed-width, so cost grows linearly with time).
+const waveformDetailWindow = 1800;
 const calcShouldShowKeyframes = (zoomedDuration) => (zoomedDuration != null && zoomedDuration < ffmpegExtractWindow * 8);
 
 
@@ -826,10 +826,10 @@ const App = memo(() => {
   const hasAudio = !!mainAudioStream;
   const hasVideo = !!mainVideoStream;
   const shouldShowKeyframes = keyframesEnabled && !!mainVideoStream && calcShouldShowKeyframes(zoomedDuration);
-  const shouldShowWaveform = calcShouldShowWaveform(zoomedDuration);
+  const shouldShowWaveform = zoomedDuration != null;
 
   const { neighbouringFrames, findNearestKeyFrameTime } = useKeyframes({ keyframesEnabled, filePath, commandedTime, mainVideoStream, detectedFps, ffmpegExtractWindow });
-  const { waveform, waveformLoading } = useWaveform({ filePath, zoomWindowStartTime, zoomedDuration, waveformEnabled, mainAudioStream, shouldShowWaveform, ffmpegExtractWindow });
+  const { waveform, waveformLoading, waveformError } = useWaveform({ filePath, zoomWindowStartTime, zoomedDuration, duration: durationSafe, waveformEnabled, mainAudioStream, shouldShowWaveform, ffmpegExtractWindow, waveformDetailWindow });
 
   const resetState = useCallback(() => {
     const video = videoRef.current;
@@ -3124,6 +3124,7 @@ const App = memo(() => {
           shouldShowKeyframes={shouldShowKeyframes}
           waveform={waveform}
           waveformLoading={waveformLoading}
+          waveformError={waveformError}
           shouldShowWaveform={shouldShowWaveform}
           waveformEnabled={waveformEnabled}
           thumbnailsEnabled={thumbnailsEnabled}

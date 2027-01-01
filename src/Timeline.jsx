@@ -41,7 +41,7 @@ const Timeline = memo(({
   durationSafe, getCurrentTime, startTimeOffset, playerTime, commandedTime,
   zoom, neighbouringFrames, seekAbs, apparentCutSegments,
   setCurrentSegIndex, currentSegIndexSafe, invertCutSegments, inverseCutSegments, formatTimecode,
-  waveform, waveformLoading, shouldShowWaveform, shouldShowKeyframes, timelineHeight, thumbnails,
+  waveform, waveformLoading, waveformError, shouldShowWaveform, shouldShowKeyframes, timelineHeight, thumbnails,
   onZoomWindowStartTimeChange, waveformEnabled, thumbnailsEnabled,
   playing, isFileOpened, onWheel, commandedTimeRef,
 }) => {
@@ -265,9 +265,9 @@ const Timeline = memo(({
           </div>
         </div>
 
-        {(waveformEnabled && !thumbnailsEnabled && !shouldShowWaveform) && (
+        {(waveformEnabled && !thumbnailsEnabled && waveformError && !waveform) && (
           <div style={{ position: 'absolute', display: 'flex', alignItems: 'center', justifyContent: 'center', height: timelineHeight, bottom: 0, left: 0, right: 0, color: theme.onSurfaceVariant, fontSize: 12, pointerEvents: 'none' }}>
-            {t('Zoom in more to view waveform')}
+            {t('Failed to render waveform')}
           </div>
         )}
 
