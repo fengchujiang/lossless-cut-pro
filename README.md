@@ -1,199 +1,119 @@
-<div align="center">
-	<br>
-	<br>
-  <p><a href="https://mifi.no/losslesscut/"><img src="src/icon.svg" width="130" alt="LosslessCut" /></a></p>
-  <p><b>LosslessCut</b></p>
-  The swiss army knife of lossless video/audio editing
-	<br>
-  <img src="https://github.com/mifi/lossless-cut/workflows/Build/release/badge.svg" />
-  <a href="https://paypal.me/mifino/usd"><img src="https://img.shields.io/badge/Donate-PayPal-green.svg" /></a> <a href="https://github.com/mifi/lossless-cut#download"><img src="https://img.shields.io/github/v/release/mifi/lossless-cut" /></a>
-	<br>
-	<br>
-  <a href="https://mifi.no/thanks/">Thanks to all my supporters</a>
-	<br>
-	<br>
-  <p align="center"><img src="https://github.com/mifi/lossless-cut/raw/master/main_screenshot.jpg" width="600" alt="screenshot" /></p>
-	<br>
-	<br>
-</div>
+# LosslessCut · 批量剪辑增强版
 
+一个**离线可用、支持多视频批量无损剪辑**的桌面工具，基于 [mifi/lossless-cut](https://github.com/mifi/lossless-cut) 3.36 改造而来。
 
-LosslessCut aims to be the ultimate cross platform FFmpeg GUI for extremely fast and lossless operations on video, audio, subtitle and other related media files.
-The main feature is lossless trimming and cutting of video and audio files, which is great for saving space by rough-cutting your large video files taken from a video camera, GoPro, drone, etc. It lets you quickly extract the good parts from your videos and discard many gigabytes of data without doing a slow re-encode and thereby losing quality. Or you can add a music or subtitle track to your video without needing to encode. Everything is extremely fast because it does an almost direct data copy, fueled by the awesome FFmpeg which does all the grunt work.
+与上游最大的区别：**原版一次只能打开并剪辑一条视频，本版本支持一次导入多条视频、逐条独立设置入点/出点、共用一个预览窗口，并可一键批量导出全部任务**。同时对界面与交互做了整套重构，并移除了所有联网/外链功能，全程离线运行。
 
-## Features
-- Lossless cutting of most video and audio formats
-- Losslessly cut out parts of video/audio (for cutting away commercials etc.)
-- Losslessly rearrange the order of video/audio segments
-- Lossless merge/concatenation of arbitrary files (with identical codecs parameters, e.g. from the same camera)
-- Lossless stream editing: Combine arbitrary tracks from multiple files (ex. add music or subtitle track to a video file)
-- Losslessly extract all tracks from a file (extract video, audio, subtitle and other tracks from one file into separate files)
-- Remux into any compatible output format
-- Take full-resolution snapshots from videos in JPEG/PNG format
-- Manual input of cutpoint times
-- Apply a per-file timecode offset (and auto load timecode from file)
-- Change rotation/orientation metadata in videos
-- View technical data about all streams
-- Timeline zoom and frame/keyframe jumping for accurate cutting around keyframes
-- Saves per project cut segments to project file
-- View FFmpeg last command log so you can modify and re-run recent commands on the command line
-- Undo/redo
-- Give labels to cut segments
-- View segment details, export/import cut segments as CSV
-- Import segments from: MP4/MKV chapters, Text file, YouTube, CSV, CUE, XML (DaVinci, Final Cut Pro)
-- Video thumbnails and audio waveform
-- Edit file metadata and per-stream metadata
-- Cut with chapter marks
-
-## Example lossless use cases
-
-- Cut out commercials from a recorded TV show (and re-format from TS to MP4)
-- Remove audio tracks from a file
-- Extract music track from a video and cut it to your needs
-- Add music to a video (or replace existing audio track)
-- Combine audio and video tracks from separate recordings
-- Include an external subtitle into a video
-- Quickly change a H264/H265 MKV video to MOV or MP4 for playback on iPhone
-- Import a list of cut times from other tool as a EDL (edit decision list, CSV) and run these cuts with LosslessCut
-- Export a list of cut times as a CSV EDL and process these in another tool
-- Quickly cut a file by its MP4/MKV chapters
-- Quickly cut a [YouTube video](https://youtube-dl.org/) by its chapters (or music times from a comment)
-- Change the language of a file's audio/subtitle tracks
-- Change author, title, GPS position, recording time of a video
-- Fix rotation of a video that has the wrong orientation flag set
-  - Great for rotating phone videos that come out the wrong way without actually re-encoding the video.
-- Loop a video / audio clip X times quickly without re-encoding
-  - See [#284](https://github.com/mifi/lossless-cut/issues/284)
-
-### Export cut times as YouTube Chapters
-1. Export with Merge and "Create chapters from merged segments" enabled
-2. Open the exported file and select "Import chapters" in the dialog
-3. File -> Export project -> YouTube Chapters
-
-### Re-encode only the audio track, leaving the video track
-
-First export each track as individual files. Then use Handbrake or similar to re-encode the audio file. Then use the `Tools->Merge` in LosslessCut to merge the original video stream with your Handbrake output (or drag it into your original LosslessCut video to include it as a new track.)
-
-### Advanced multi-step workflows
-
-**Tip:** you can use LosslessCut in multiple passes in order to achieve separate trimming of individual tracks:
-1. Open a file an export all tracks as individual files
-2. Open the exported track files independently and cut them as desired
-3. Add the track back to the video and combine them to one output video
-
-## Download
-
-If you want to support my continued work on LosslessCut, and you want the advantage of a secure and simple installation process with automatic updates, consider getting it from your favorite store:
-
-<a href="https://apps.apple.com/app/id1505323402"><img src="mac-app-store-badge.svg" alt="Mac App Store" height="50"/></a> <a href="https://www.microsoft.com/store/apps/9P30LSR4705L?cid=storebadge&ocid=badge"><img src="ms-store-badge.svg" alt="MS badge" height="50"/></a> <a href="https://snapcraft.io/losslesscut"><img src="https://snapcraft.io/static/images/badges/en/snap-store-black.svg" alt="Snapcraft" height="50"/></a>
-
-If you prefer to download the executables manually, this will of course always be free:
-
-- Mac OS X: [DMG](https://github.com/mifi/lossless-cut/releases/latest/download/LosslessCut-mac.dmg)
-- Window: [EXE](https://github.com/mifi/lossless-cut/releases/latest/download/LosslessCut-win.exe) / [ZIP](https://github.com/mifi/lossless-cut/releases/latest/download/LosslessCut-win.zip)
-- Linux: [tar.bz2](https://github.com/mifi/lossless-cut/releases/latest/download/LosslessCut-linux.tar.bz2) / [AppImage](https://github.com/mifi/lossless-cut/releases/latest/download/LosslessCut-linux.AppImage)
-- [More releases](https://github.com/mifi/lossless-cut/releases)
-
-If you find LosslessCut useful, I'm very thankful for [donations](https://github.com/mifi/lossless-cut#donate-).
-
-### Difference between App Stores and Github download
-
-They have exactly the same in-app features, except a few platform limitations. Apple doesn't allow opening VOB files with App Store apps. Apple App Store apps need to prompt for output directory. LosslessCut version in the App Stores lags a few versions behind the GitHub version, because I want to be sure that the new versions work perfectly before releasing in the App Stores. GitHub version can contain new, untested features and may contain some bugs. I consider the newest GitHub versions to be a public "beta" test.
-
-## Supported formats
-
-Since LosslessCut is based on Chromium and uses the HTML5 video player, not all FFmpeg supported formats will be supported smoothly.
-The following formats/codecs should generally work: MP4, MOV, WebM, MKV, OGG, WAV, MP3, AAC, H264, Theora, VP8, VP9
-For more information about supported formats / codecs, see https://www.chromium.org/audio-video.
-
-Unsupported files can still be converted to a supported format/codec from the `File` menu. (Try the fastest variant first.) A low quality version of the file (without audio) will then be created and opened in the player. The cut/export operation will still be performed on the original file, so it will be lossless. This allows for potentially opening any file that FFmpeg is able to decode.
-
-## How to use
-
-[Watch tutorial video](https://www.youtube.com/watch?v=pYHMxXy05Jg) - **Your video here?** If you would like to make a video showing off LosslessCut use cases, let me know and I can link it here!
-
-### Typical workflow
-
-- Drag drop a video file into player or use <kbd>⌘</kbd>/<kbd>CTRL</kbd>+<kbd>O</kbd>.
-- Press <kbd>SPACE</kbd> to play/pause or <kbd>◀</kbd><kbd>▶</kbd>, <kbd>,</kbd><kbd>.</kbd> or mouse/trackpad wheel to seek back/forth.
-- Select the cut segment's start and end time by moving the time marker and then pressing <kbd>I</kbd> to set start time, and <kbd>O</kbd> to set end time.
-  - Note that all segments you create will be **preserved** and exported as new files. You can change this behavior with the **Yin Yang** symbol ☯️, in which case it will instead **remove** all selected segments and export the parts **between** segments.
-  - Note also that start times will not be accurate, see [Known issues](#known-issues--limitations)
-- *(optional)* If you want to add more than one segment, move to the desired start time and press <kbd>+</kbd>, then select the next segment start/end times with <kbd>I</kbd>/<kbd>O</kbd>.
-- *(optional)* If you want to re-merge all the selected segments into one file after cutting, toggle the button `Separate files` to `Merge cuts`.
-- *(optional)* If you want to export to a certain output folder, press the `Working dir unset` button (default: Input file folder)
-- *(optional)* If you want to change orientation, press the **rotation** button
-- *(optional)* By default, audio, video and subtitle tracks from the input file will be cut and exported. Press the `Tracks` button to customise and/or add new tracks from other files.
-- *(optional)* select a new output format
-- *(optional)* In the right-hand segments panel, right click a segment for options, or drag-drop to reorder. Segments will appear in this order in the merged output.
-- **When done, press the `Export` button (or <kbd>E</kbd>) to show an overview with export options.**
-- *(optional)* adjust any export options
-- **Then press `Export` again to confirm the export**
-- Press the **Camera** button (or <kbd>C</kbd>) if you want to take a JPEG/PNG snapshot from the current time
-- If you want to move the original file to trash, press the **trash** button
-- For best results you may need to trial and error with another output format (Matroska takes nearly everything), change keyframe cut mode or disable some tracks (see known issues below).
-- Press <kbd>H</kbd> to view help and all keyboard shortcuts.
-- **Note:** The original video file will not be modified. Instead, a file is created file in the same directory as the original file with from/to timestamps in the file name.
-
-## Known issues & limitations
-
-- **Cutting times are not accurate!** Start cut time will be "rounded" to the nearest **previous** keyframe.
-  - Lossless cutting is not an exact science. For some codecs, it just works. For others, you may need to trial and error depending on the codec, keyframes etc to get the best cut. See [#330](https://github.com/mifi/lossless-cut/issues/330)
-  - Your mileage may vary when it comes to `Keyframe cut` vs `Normal cut`. You may need to try both, depending on the video. [ffmpeg](https://trac.ffmpeg.org/wiki/Seeking) also has documentation about these two seek/cut modes. `Keyframe cut` means `-ss` *before* `-i` and `Normal cut` means `-ss` *after* `-i`.
-- When exporting you may lose some proprietary data tracks (like `tmcd`, `fdsc` and `gpmd` added by GoPro). These can however be losslessly exported to separate files.
-- EXIF/metadata can be preserved (see Export Options dialog), but it doesn't always output compliant files, so use it carefully.
-- Some codecs are not supported natively. There is partial support with low quality playback and no audio. You can convert to a supported codec from the File menu, see [#88](https://github.com/mifi/lossless-cut/issues/88), however it may take some time.
-
-## Troubleshooting / FAQ
-
-- If you get an error when cutting or opening any kind of file under Windows, try to disable your anti-virus. See [#18](https://github.com/mifi/lossless-cut/issues/18)
-- If you get an error on Linux like `FATAL:setuid_sandbox_host.cc(157)] The SUID sandbox helper binary was found, but is not configured correctly. Rather than run without sandboxing I'm aborting now.`, try to run it as `./lossless-cut --no-sandbox`. See [#258](https://github.com/mifi/lossless-cut/issues/258)
-- If any other problem, check [Known issues](#known-issues--limitations), or please search for existing issues before you file an issue here on GitHub.
-- If the app crashes immediately upon startup, check the permissions of your User and Temp folders, see [61](https://github.com/mifi/lossless-cut/issues/61).
-- How to uninstall LosslessCut on Windows? There is no installer. Just delete the EXE file or containing folder. User files will be stored in your [appData](https://www.electronjs.org/docs/api/app#appgetpathname) folder.
-
-If you have an issue you can check the developer tools for any errors or clues. Menu: `Tools` -> `Toggle Developer Tools`
-
-## CSV import/export
-
-- The CSV export/import function takes CSV files with one cut segment on each line. Each line contains three columns: `segment start`, `segment end`, `label`.
-- `segment start` and `segment end` are expressed in seconds or left empty. Empty `segment end` means segment ends at the duration of the video.
-- Use comma `,` to separate the fields (**not** semicolon `;`)
-
-### example.csv
-```csv
-,56.9568,First segment starting at 0
-70,842.33,"Another quoted label"
-1234,,Last segment
-```
-
-## Developing
-
-See the [developer notes](developer-notes.md).
-
-## Donate 🙈
-
-This project is maintained by me alone. The project will always remain free and open source, but if it's useful for you, consider supporting me. :) It will give me extra motivation to improve it. Or even better [donate to ffmpeg](https://www.ffmpeg.org/donations.html) because they are doing the world a big favor 🙏
-
-[Paypal](https://paypal.me/mifino/usd) | [crypto](https://mifi.no/thanks)
-
-## Attributions
-- App icon made by [Dimi Kazak](http://www.flaticon.com/authors/dimi-kazak "Dimi Kazak") from [www.flaticon.com](http://www.flaticon.com "Flaticon") is licensed by [CC 3.0 BY](http://creativecommons.org/licenses/by/3.0/ "Creative Commons BY 3.0")
-- [Lottie animation](https://lottiefiles.com/7077-magic-flow)
-- Thanks to Adi Abinun for his UI sketch work, inspiration and guidance
-- [Thanks to everyone for supporting](https://mifi.no/thanks/) my open source work 🙌
-- Thanks to translators who helped translate the app. [You can too!](https://hosted.weblate.org/projects/losslesscut/losslesscut/)
-
-## More software
-
-- I made a command line video editor with slick transitions and lots of colors! [editly](https://github.com/mifi/editly)
-- I made a tool for cross platform sharing of files between computer/phone over the local network: [ezshare](https://github.com/mifi/ezshare)
-- I created a super simple Instagram bot for getting more followers [SimpleInstaBot](https://github.com/mifi/SimpleInstaBot)
+> 本项目不提供安装包、自动更新或在线下载渠道；如需使用，请按下方「开发与运行」从源码启动或自行打包。
 
 ---
 
-Made with ❤️ in [🇳🇴](https://www.youtube.com/watch?v=uQIv8Vo9_Jc)
+## 核心增强（相对上游）
 
-[More apps by mifi.no](https://mifi.no/)
+| # | 增强点 | 说明 |
+|---|---|---|
+| 1 | **多视频任务队列** | 一次导入数十条视频，逐条独立探测、独立设置剪辑片段，互不干扰；支持「导入更多」追加、行内重命名、单条移除、清空队列 |
+| 2 | **共用单一预览窗口** | 切换任务即在同一个预览/时间轴中载入该任务的片段与进度，无需反复开关文件 |
+| 3 | **一键批量导出** | 「全部导出」自动按队列逐条导出所有就绪任务，加权总进度、单条失败不中断整批，整批共用一个导出时间戳 |
+| 4 | **Material Design 3 暗色界面** | 全套重做的暗色主题、图标与控件，桌面/窄窗口自适应密度档位 |
+| 5 | **中 / EN 双语切换** | 顶栏一键切换界面语言，原生菜单与弹窗同步 |
+| 6 | **完全离线** | 移除上游的版本检查、官网横幅、GitHub/邮件外链与问题上报功能；运行期不发起任何外部网络请求 |
+| 7 | **本地报错日志** | 主进程与渲染进程错误统一写入程序目录 `logs/error-YYYY-MM-DD.log`，菜单「工具 → 报错日志」可直接打开日志目录 |
+| 8 | **自动化测试** | 新增批量逻辑、导出命名、时长与语言等单元测试 |
 
-Follow me on [GitHub](https://github.com/mifi/), [YouTube](https://www.youtube.com/channel/UC6XlvVH63g0H54HSJubURQA), [IG](https://www.instagram.com/mifi.no/), [Twitter](https://twitter.com/mifi_no) for more awesome content!
+---
+
+## 保留的无损剪辑能力
+
+底层 FFmpeg 剪辑逻辑与上游一致，以下能力均保留：
+
+- 无损剪切、移除片段、重排片段顺序（不重新编码，几乎为直接数据拷贝）
+- 无损合并/拼接相同编码参数的多个文件
+- 无损提取文件中的所有轨道（视频、音频、字幕、数据轨）
+- 轨道编辑：挑选/增删音轨与字幕轨、编辑轨道与文件元数据
+- 输出格式转换（Remux）、旋转/方向元数据修改
+- 关键帧剪切与普通剪切两种模式、逐帧与时间码精确定位
+- 导出当前帧为 JPEG/PNG 截图
+- 片段标签、撤销/重做、波形与缩略图显示
+- 项目片段持久化（每条任务对应 `*-llc-edl.csv`）
+- CSV / 时间戳 / YouTube 章节等片段导入导出
+
+---
+
+## 快速上手
+
+1. **导入**：把一批视频拖入窗口，或 `Ctrl+O` 多选打开，全部进入左侧「任务队列」；队列里点选任意一条即可编辑。
+2. **设切点**：播放或拖动播放头定位，按 `I` 设起点、`O` 设终点；`+` 新增片段，右侧片段列表可拖拽排序、右键操作。
+3. **调选项**（可选）：顶栏与菜单行可设输出格式、输出目录、轨道、旋转、文件名模板、简单/高级视图等。
+4. **导出**：
+   - 「导出所选」：只导出当前打开的视频；
+   - 「全部导出」：一键批量导出队列中所有就绪任务。
+
+> 原始文件不会被修改，产物默认生成在源文件所在目录（可在菜单行指定自定义输出目录）。
+
+### 常用快捷键
+
+| 按键 | 功能 |
+|---|---|
+| `Ctrl+O` | 打开/导入视频（可多选） |
+| `Space` | 播放 / 暂停 |
+| `I` / `O` | 设置当前片段起点 / 终点 |
+| `,` / `.` | 逐帧后退 / 前进（支持长按连续） |
+| `+` | 新增片段 |
+| `Z` | 舒适缩放切换 |
+| `C` | 截取当前帧 |
+| `H` | 打开帮助与全部快捷键 |
+| `D` | 关闭文件并清理 |
+
+---
+
+## 输出命名
+
+默认模板为 `${FILENAME}-${TIMESTAMP}${SEG_SUFFIX}${EXT}`，其中 `TIMESTAMP` 为导出时刻 `YYYYMMDD-HHmmss`（同一批批量导出共用一个时间戳），多段无标签时 `SEG_SUFFIX` 为 `-1`、`-2`…；重名自动追加序号避让磁盘已有文件。支持在导出选项里自定义模板与变量。
+
+## 支持格式
+
+由于预览基于 Chromium 的 HTML5 播放器，常见格式一般可直接处理：MP4、MOV、WebM、MKV、OGG、WAV、MP3、AAC、H264、Theora、VP8、VP9 等。
+
+对预览不支持的文件，可用菜单「文件 → 转换为受支持的格式」生成低质量预览代理，**实际剪辑仍针对原文件进行，保持无损**。
+
+## 已知限制
+
+- **剪切起点不绝对精确**：无损剪切会把起点对齐到最近的关键帧，某些编码需要 trial and error，可在「关键帧剪切」与「普通剪切」之间尝试。
+- 导出时部分厂商私有数据轨（如 GoPro 的 `tmcd`/`fdsc`/`gpmd`）可能不会被复制到产物，但可无损单独提取。
+- 本仓库**不含安装包、自动更新与在线下载**；升级需自行拉取源码重新构建。
+
+---
+
+## 开发与运行
+
+环境要求：**Node 16**（与 `react-scripts 4` 兼容；Node 22 会报 `ERR_PACKAGE_PATH_NOT_EXPORTED`）、`yarn`、项目根目录已安装 `node_modules` 与 `ffmpeg-ffprobe-static`。
+
+分两步启动（推荐）：
+
+```bash
+# 1) 启动前端开发服务器（Node 16）
+npx cross-env BROWSER=none PORT=3001 DISABLE_ESLINT_PLUGIN=true react-scripts start
+
+# 2) 启动 Electron 窗口（注意清除 ELECTRON_RUN_AS_NODE）
+env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe .
+```
+
+> 若某些运行环境注入了 `ELECTRON_RUN_AS_NODE=1`，必须先清除，否则 Electron 会以纯 Node 模式启动并立即退出。
+
+常用命令：
+
+| 命令 | 说明 |
+|---|---|
+| `yarn build` | 构建前端产物到 `build/` |
+| `yarn pack-win` | 使用 electron-builder 打包 Windows  portable / zip / appx |
+| `react-scripts test` | 运行 Jest 单元测试 |
+| `eslint --ext .jsx --ext .js <文件>` | 检查改动文件 |
+
+详细架构、控件清单与改动历史见 [AGENTS.md](AGENTS.md)，设计规格见 [design.md](design.md)，测试用例见仓库根目录的 `lossless-cut-测试用例.md`。
+
+---
+
+## 致谢
+
+本项目基于 [mifi/lossless-cut](https://github.com/mifi/lossless-cut)（Mikael Finstad，MIT 许可）改造，底层无损处理由 [FFmpeg](https://ffmpeg.org/) 完成。批量剪辑、界面重构、中英双语、离线化与本地日志为本分支新增改动。

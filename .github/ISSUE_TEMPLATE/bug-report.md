@@ -1,39 +1,38 @@
 ---
-name: Bug report
-about: Create a report to help us improve
+name: Bug 报告
+about: 反馈使用中遇到的问题，帮助改进本项目
 title: ''
 labels: ''
 assignees: ''
 
 ---
 
-In order to make it easier for me to help you, I ask that you please try these things first:
-- Try with the newest version from GitHub: https://github.com/mifi/lossless-cut/releases/latest
-- Check https://github.com/mifi/lossless-cut and **Known issues** / **Troubleshooting**
-- Search for your problem under Issues or Discussions
-- Please try other type of file and see if it works.
+提交前请先确认：
+- 已阅读 README 中的「已知限制」，确认不是无损剪切本身的固有行为（如起点对齐到关键帧）。
+- 尽量换一个不同类型/来源的视频再试一次，判断是否与特定文件相关。
+- 如涉及批量导出，请说明任务队列中有多少条视频、是哪一条出错。
 
-**Share information to help me understand**
-- If you have an issue cutting a particular file, please also share the file, if possible. (or mail a link to finstaden@gmail.com if private.) Also please try to cut it with the ffmpeg command line directly.
-- If you have a problem or an unexpected bug or crash, please open developer tools after starting LosslessCut and before doing the failing operation. Then share the output from the javascript Console. (Menu: Tools > Toggle Developer Tools)
+**请附上报错日志**
+- 本程序会把运行期错误写入程序目录下的 `logs/error-YYYY-MM-DD.log`（开发模式在项目根 `logs/`）。请用菜单「工具 → 报错日志」打开日志目录，把对应日期的日志内容贴上来，这是定位问题最直接的信息。
+- 如果菜单无法打开，也可直接附上相关 `.log` 文件。
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+**问题描述**
+清晰、简洁地描述遇到的问题。
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Open file '...'
-2. Click on '...'
-3. See error
+**复现步骤**
+1. 导入/打开 '...'
+2. 执行 '...'
+3. 看到异常
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+**预期行为**
+描述你期望发生什么。
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+**截图**
+如有帮助，请附上截图。
 
-**Desktop (please complete the following information):**
- - OS: [e.g. Windows 10]
+**环境信息**
+ - 操作系统（如 Windows 10 / 11）
+ - 是否为批量导出场景、涉及视频数量
 
-**Additional context**
-Add any other context about the problem here.
+**其他补充**
+任何其他相关信息（视频来源、编码、分辨率等）。

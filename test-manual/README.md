@@ -1,2 +1,3 @@
-Fixtures are stored separately:
-https://github.com/mifi/lossless-cut-fixtures
+手动测试用的媒体素材单独存放，不纳入本仓库（避免仓库体积过大）。
+
+如需运行手动测试，请自行准备若干视频/音频文件放入 `test-media/`（该目录已在 `.gitignore` 中忽略）。

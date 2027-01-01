@@ -1,7 +1,7 @@
 {
   "name": "lossless-cut",
   "productName": "LosslessCut",
-  "description": "The swiss army knife of lossless video/audio editing",
+  "description": "离线批量无损音视频剪辑工具：支持多视频任务队列、共用预览、一键批量导出，基于 LosslessCut 改造",
   "copyright": "Copyright © 2020 ${author}",
   "version": "3.36.0",
   "main": "public/electron.js",
@@ -26,13 +26,12 @@
     "scan-i18n": "i18next-scanner --config i18next-scanner.config.js"
   },
   "author": {
-    "name": "Mikael Finstad",
-    "email": "finstaden@gmail.com",
-    "url": "https://mifi.no/losslesscut/"
+    "name": "Mikael Finstad (original LosslessCut)",
+    "url": "https://github.com/fengchujiang/lossless-cut"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/mifi/lossless-cut.git"
+    "url": "https://github.com/fengchujiang/lossless-cut.git"
   },
   "license": "MIT",
   "devDependencies": {

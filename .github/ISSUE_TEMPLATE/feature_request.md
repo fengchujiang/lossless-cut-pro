@@ -1,22 +1,22 @@
 ---
-name: Feature request
-about: Suggest an idea for this project
+name: 功能建议
+about: 为本项目提出改进想法
 title: ''
 labels: ''
 assignees: ''
 
 ---
 
-Please first search for your feature request under Issues or Discussions, maybe someone else already suggested it.
+提交前请先搜索已有 Issue，确认没有重复建议。
 
-**Is your feature request related to a problem? Please describe.**
-A clear and concise description of what the problem is. Ex. I'm always frustrated when [...]
+**想解决什么问题**
+清晰描述你遇到的问题，例如：我经常需要 [...]
 
-**Describe the solution you'd like**
-A clear and concise description of what you want to happen.
+**期望的方案**
+描述你希望增加或改进的功能。
 
-**Describe alternatives you've considered**
-A clear and concise description of any alternative solutions or features you've considered.
+**考虑过的替代方案**
+描述你考虑过的其他解决方式。
 
-**Additional context**
-Add any other context or screenshots about the feature request here.
+**其他补充**
+任何其他说明或截图。
