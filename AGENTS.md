@@ -23,9 +23,11 @@
 | 项 | 内容 |
 |---|---|
 | 基础 | `fengchujiang/lossless-cut-pro`（mifi/lossless-cut 3.36 的 fork），Electron 9 + React 17 + react-scripts 4 + ffmpeg/ffprobe |
+| 版本 / 产品名 | `package.json` version `3.36.0`，`productName` `Lossless Cut Pro`（2027-01-01 由 LosslessCut 品牌改名而来） |
 | 改造目标 | 一次导入约 50 条视频，每条独立设置入点/出点、共用单一预览窗口、一键批量导出 |
 | 本仓库新增/重构 | 任务队列与批量导出（`src/task.js`、`src/TaskQueue.jsx`、`App.jsx` 任务层）、Material Design 3 暗色 UI 全套（`src/theme.js`、`src/components/ui.jsx`、`src/components/Icons.jsx`、`src/main.css`）、中英文切换、报错日志系统、全部外链与问题报告功能的移除 |
 | 定位 | 单用户桌面工具（Windows），离线可用，无云端/账号/遥测 |
+| 交付状态 | 已打包发布 Windows 绿色版（GitHub Release `v3.36.0-pro`）；开发/测试缓存已清理，git 工作区干净 |
 
 **不改动上游的部分**：ffmpeg 命令拼装逻辑（`-ss/-t/-c copy/-map`）、单文件剪辑的核心编辑逻辑、不升级到上游 4.x/5.x 架构。
 
@@ -46,7 +48,8 @@
 
 ```bash
 # 第 1 步：启动前端开发服务器（在 lossless-cut 目录下，用 Node 16）
-C:/Users/Andy/WorkBuddy/2026-12-30-20-52-59/tools/node16/node-v16.20.2-win-x64/npx.cmd cross-env BROWSER=none PORT=3001 DISABLE_ESLINT_PLUGIN=true react-scripts start
+# 下例假设 Node 16 便携版位于工作区的 ../tools/node16/node-v16.20.2-win-x64/
+<NODE16_DIR>/npx.cmd cross-env BROWSER=none PORT=3001 DISABLE_ESLINT_PLUGIN=true react-scripts start
 
 # 第 2 步：dev server 就绪后（http://localhost:3001 返回 200），启动 Electron 窗口
 env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe .
@@ -74,6 +77,19 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe .
 | `yarn build` | 产出 `build/`（react-scripts build，需 Node 16） |
 | `yarn pack-win` | electron-builder 打 Windows 包（portable/zip/appx），ffmpeg 随 extraResources 打入 |
 | 运行日志 | 打包后写在程序目录（便携版为 exe 所在目录）`logs/`，不可写则回退 `userData/logs/`；**开发模式写在项目根 `logs/error-YYYY-MM-DD.log`**（已 gitignore） |
+
+**已实测的完整打包链（Node 16 便携版 `../tools/node16/node-v16.20.2-win-x64/node.exe`，三阶段，约 3 分钟）：**
+
+1. 生成图标：`svg2png/bin/svg2png-cli.js src/icon.svg -o icon-build/app-512.png -w 512 -h 512`
+2. 编译前端：`CI=false DISABLE_ESLINT_PLUGIN=true react-scripts build`（约 31s）
+3. 打 Windows 包：`CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder/out/cli/cli.js --win portable zip`（约 2m37s）
+
+**打包注意：**
+
+- 本项目运行期完全离线，但**打包需联网**：electron-builder 22.10.4 首次打 win 包仍需单独下载 `electron-v9.4.4-win32-x64.zip`（约 70MB）及 winCodeSign/nsis 工具包到 `%LOCALAPPDATA%/electron-builder/Cache`（即使本机 `node_modules/electron/dist/electron.exe` 已存在）。
+- `package.json` 的 `win.extraResources` 把 `ffmpeg.exe`/`ffprobe.exe` 放到 `resources/node_modules/ffmpeg-ffprobe-static/`，与 `src/ffmpeg.js` 的 `join(resourcesPath, 'node_modules/ffmpeg-ffprobe-static/...')` 匹配。
+- 打包版 `public/electron.js` 的 `ignoreFirstArgs = 1` 且过滤 `-` 开头参数，故 `dist/win-unpacked/Lossless Cut Pro.exe --remote-debugging-port=9223` 不会把该参数误当文件打开。
+- GitHub Release 资产上传会把文件名中的空格替换为点：`Lossless Cut Pro-win.zip` → `Lossless.Cut.Pro-win.zip`。
 
 ---
 
@@ -217,16 +233,92 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe .
 | v1.24 | 2027-01-01 | 修复工作浮层不卸载：导出（单个/批量/合并）或关闭弹层后「正在导出…」卡片/弹层以 `opacity:0` 永久残留并拦截中部点击——根因 framer-motion 4 `AnimatePresence` 的 `onExitComplete` 不触发；彻底移除 `App.jsx`/`Sheet.jsx`/`TimelineSeg.jsx` 中全部 4 处 `AnimatePresence`，改直接条件渲染（保留 `motion` 入场动画） |
 | v1.25 | 2027-01-01 | 修复「显示波形」长素材不出波形：原阈值要求可见时长 <480s（60×8），600s 素材点击后只有一行空白 + 提示条错位悬浮在视频上；改为波形覆盖整个可见时间轴（窗口 = `max(60, zoomedDuration)`，跟随 `zoomWindowStartTime`，上限 `waveformMaxWindow=1800`），提示条改贴时间轴行内，新增「正在渲染波形…」加载提示（en/zh_Hans 各 +1 键） |
 | v1.26 | 2027-01-01 | 修复「显示波形」对超长视频（实测 2920s）仍只显示「放大以查看波形」：取消放大前置门槛，可见时长 >1800s 时一次渲染整段概览波形并铺满全时间轴，≤1800s 时按可见窗渲染细节；`pendingRerunRef` 改存最新 `run` 杜绝陈旧闭包；ffmpeg 失败新增「无法生成波形」提示（en/zh_Hans 各 +1 键） |
+| v1.27 | 2027-01-01 | 品牌改名 `Lossless Cut Pro`（23 文件 47+/47-，commit `a6a310f`）并同步 README/description/topics；GitHub 仓库重命名 `fengchujiang/lossless-cut` → `fengchujiang/lossless-cut-pro`（commit `037f002`）；打包 Windows 绿色版并发布 Release `v3.36.0-pro`（zip 157MB + portable exe 97MB）；发布后清空全部打包/测试缓存 |
 
 > 各项的详细改动内容与验证数据见 `design.md` §11 变更记录与 `../lossless-cut-测试用例.md` §7。
 
 ---
 
-## 6. 相关文档索引
+## 6. GitHub 仓库与发布情况
+
+### 6.1 仓库信息
+
+| 项 | 内容 |
+|---|---|
+| 仓库 | `https://github.com/fengchujiang/lossless-cut-pro`（旧地址 `fengchujiang/lossless-cut` 301 自动跳转） |
+| clone | `https://github.com/fengchujiang/lossless-cut-pro.git` |
+| 默认分支 | `master`；本地 `master` 与 `origin/master` HEAD 一致，工作区干净 |
+| 本地 remote | `origin` → 上述 clone 地址 |
+| 简介 | `Lossless Cut Pro · 离线批量无损音视频剪辑工具：多视频任务队列、共用预览、一键批量导出（基于 LosslessCut 改造，无下载/无联网）` |
+| Topics | `batch-processing`, `electron`, `ffmpeg`, `lossless-cut`, `offline`, `react`, `video-editor` |
+| 上游来源 | `mifi/lossless-cut` 3.36（经 `fengchujiang` fork 后改造；上游致谢与 `mifi/lossless-cut` issue 链接保留） |
+| 认证方式 | 仓库为个人私有 token 推送；调 GitHub REST API 时 token 经 `git credential fill` 临时读取、**不落盘**；Git Bash 调 API 需加 `--noproxy '*'` 绕开系统代理 |
+
+### 6.2 本地 HEAD 之后的提交链（改造版全部提交）
+
+| commit | 内容 |
+|---|---|
+| `8d72215` | Feat: batch multi-video cutting and UI refinements（批量剪辑主体） |
+| `966d794` | Docs: rewrite all repo descriptions for offline batch-editing fork（README 全中文重写等 8 文件） |
+| `5c5bc44` | Fix: offline hardening, robust probing, and overlay unmount（v1.22~1.24） |
+| `0223ba2` / `f7747da` | Fix: 波形覆盖可见时间轴 / 超长视频概览波形（v1.25 / v1.26） |
+| `a6a310f` | Rename: brand app as Lossless Cut Pro across UI, metadata, docs and locales |
+| `037f002` | Chore: update self-repo URLs after GitHub rename to lossless-cut-pro（当前 HEAD） |
+
+> 上游 3.36 之前的历史提交仍在 git log 中；上游 tag 止于 `v3.36.0`，本 fork 未改这些 tag。
+
+### 6.3 Release 与绿色版产物
+
+| 项 | 内容 |
+|---|---|
+| Release | `v3.36.0-pro` — 「Lossless Cut Pro v3.36.0 · Windows 绿色版」，发布于 2027-01-01 |
+| 地址 | `https://github.com/fengchujiang/lossless-cut-pro/releases/tag/v3.36.0-pro` |
+| 资产 1（绿色 zip，推荐） | `Lossless.Cut.Pro-win.zip`，163,580,299 B（约 156 MB），解压即用，含 ffmpeg/ffprobe；SHA256 `6bb1da0172d0bcf3ba6b70c2829c5ac81f9580676df2eee186277291ccebf760` |
+| 资产 2（单文件便携版） | `Lossless.Cut.Pro-win.exe`，101,658,878 B（约 97 MB），双击直接运行；SHA256 `7e79fe37016f49441700452262f39eff5773bdab3fc9ad758cf4d0f01841c023` |
+
+### 6.4 CI 工作流与发布策略
+
+- `.github/workflows/build.yml`：`push tags v*` / 每周日定时 / `workflow_dispatch` 触发；`release: is_tag == 'true'`，即仅打 tag 时才由 CI 建 Release。
+- `.github/workflows/pr.yml`：push 时跑 lint + test（仓库存量约 2800+ lint 错误，CI 可能红，但不影响 master）。
+- 常规代码推送只推 `master`、不打 tag，不触发 CI 打包发布；前述 Release 是本地打包后通过 REST API 手工创建并上传资产。
+- `developer-notes.md` 保留「不提供自动发布/在线下载渠道、不生成 Release」的口径，与手工发布绿色版并不冲突（无自动渠道）。
+
+---
+
+## 7. 本地目录约定与保留依赖
+
+> 以下均为相对仓库的约定路径，不记录任何个人机器的绝对路径。
+
+| 相对位置 | 用途 |
+|---|---|
+| 仓库根（本目录） | 项目根 |
+| `../tools/node16/node-v16.20.2-win-x64/` | Node 16 便携版（`node.exe` / `npx.cmd`，解压即用）；亦可自行准备任意 Node 16 |
+| `../start-lossless-cut.bat` | 可选的一键启动脚本（检测 3001 端口并拉起 dev server + Electron，已清 `ELECTRON_RUN_AS_NODE`） |
+| `.workbuddy/memory/` | 本地开发/测试/打包过程日志（仅本机保留，不随仓库分发） |
+
+> 打包与测试产生的 `dist/`、`build/`、`icon-build/`、`logs/`、`test-media/`、`.codegraph/`、临时 PNG/脚本、`tools/node16.zip`（安装包备份）、`%LOCALAPPDATA%/electron-builder/Cache` 已全部直接删除，不保留备份；`node_modules/`（约 937MB）与 `tools/node16`（约 75MB）为运行/再打包所需依赖，予以保留。
+
+---
+
+## 8. 相关文档索引
 
 | 文档 | 内容 | 更新时机 |
 |---|---|---|
-| `AGENTS.md`（本文件） | 启动方式、功能逻辑、界面控件、改动摘要 | **任何代码变动之前，替换式更新对应章节** |
+| `AGENTS.md`（本文件） | 启动方式、功能逻辑、界面控件、改动摘要、GitHub/发布/本地环境 | **任何代码变动之前，替换式更新对应章节** |
 | `design.md` | 视觉/组件规格唯一口径 + §11 详细变更记录 | 视觉、布局、组件规格变动 |
-| `../lossless-cut-测试用例.md` | 全量回归用例（A~H/S/M）与执行结果 | 新增功能、修复缺陷后 |
+| `../lossless-cut-测试用例.md` | 全量回归用例（A~H/S/M）与执行结果（§7 含每轮缺陷复现/验证） | 新增功能、修复缺陷后 |
 | `../lossless-cut-批量剪辑改造设计文档.md` | 改造期原始设计（历史参考） | 一般不更新 |
+| `README.md` | 面向用户的中文功能说明、快速上手、快捷键、开发运行 | 功能/使用说明变动 |
+| `developer-notes.md` | 环境要求、测试与构建命令、发布口径 | 构建流程变动 |
+
+---
+
+## 9. 接手指南（给下一位 Agent）
+
+1. **先读 §0 红线**：任何代码改动前，先替换式更新本文件对应章节（启动/功能/控件/改动历史），禁止旧新并存或打补丁式备注；仅 §5 按时间追加一行摘要。
+2. **确认目标产物**：用户日常使用的是已发布的绿色版（见 §6.3 Release，解压双击即用），改代码需回到项目根按 §2 两步启动。
+3. **跑 dev 的三条铁律**：Node 16 便携版；`env -u ELECTRON_RUN_AS_NODE` 清变量；dev server 与 Electron 分两步、Electron 用受管理后台任务启动（勿用 `Start-Process`）。
+4. **测试与验证**：Jest 需先停 Electron/dev server 且走 `react-scripts test` 入口（裸 `npx jest` 会因 `.babelrc` 缺插件全挂）；CDP 端到端加 `--remote-debugging-port=9222` 并用 `curl --noproxy '*'`；测试钩子 `window.__lcTest` 仅 dev 可用；`batch.test.js` 硬编码 50 个测试素材，勿往 `test-media/` 随意加文件。
+5. **改 UI 同步三处**：`AGENTS.md` §4 控件表 + `design.md`（含 §11 变更记录）+ 必要时 `../lossless-cut-测试用例.md`。
+6. **重新打包发布**：按 §2.4 实测三步链（需联网下载 electron 辅助包）→ 产出 `dist/Lossless Cut Pro-win.zip` 与 `-win.exe` → 建/更新 Release 上传（资产名空格会被规范化为点）→ 发布后按用户要求清理缓存与测试数据；GitHub API token 用 `git credential fill` 临时取、不落盘。
+7. **红线勿破**：不改动上游 ffmpeg 命令拼装（`-ss/-t/-c copy/-map`）、不升级到 4.x/5.x、不引入任何外链/联网/遥测/自动更新。

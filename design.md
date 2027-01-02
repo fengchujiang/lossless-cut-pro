@@ -368,7 +368,7 @@
 
 ### 2027-01-01 · 修复浮层/弹层退出后不卸载、吞掉中部点击（v1.24）
 
-- **现象**：用真实 356MB 视频（`D:\迅雷下载\1224011\Testfile\Testfile.mp4`）完整回归导入/播放/片段/导出/截帧/缩略图/波形时发现——导出完成（单个、批量、合并）或关闭设置/导出确认弹层后，进度浮层「正在导出…」或弹层以 `opacity: 0` 永久残留在 DOM 中，中央一大片区域被透明层覆盖，`elementFromPoint(390, 300)` 命中的是残留层而非 `<video>`，点击被吞；清空队列后再导入、二次导出也受影响。
+- **现象**：用真实 356MB 视频（下载目录中的一段真实素材）完整回归导入/播放/片段/导出/截帧/缩略图/波形时发现——导出完成（单个、批量、合并）或关闭设置/导出确认弹层后，进度浮层「正在导出…」或弹层以 `opacity: 0` 永久残留在 DOM 中，中央一大片区域被透明层覆盖，`elementFromPoint(390, 300)` 命中的是残留层而非 `<video>`，点击被吞；清空队列后再导入、二次导出也受影响。
 - **根因**：本仓库 `framer-motion` 4 的 `AnimatePresence` 在 `exit` 动画结束后 `onExitComplete` 偶发不被调用，`PresenceChild` 的 `isPresent` 不归零，导致退出节点永不卸载。用 CDP 遍历 React fiber 观察到残留节点的 `PresenceChild` 注册项和 `AnimationState.isActive()` 一直为真，手动触发 `onExitComplete` 才能卸载；不是业务状态（`working` / `visible`）没清空。
 - **修复**：彻底移除全部 4 处 `AnimatePresence` 与 `exit` 动画，改为直接条件渲染，保留 `motion.div` 的 `initial`/`animate` 入场动效：
   - `src/App.jsx`：导出进度浮层 `{working && <motion.div data-testid="working-overlay" …>}`、右侧栏 `{showSideBar && <motion.div …>}`；删去 `AnimatePresence` import。
@@ -379,7 +379,7 @@
 
 ### 2027-01-01 · 导入健壮性：探测文件缺失重试 + 失败分类提示 + error 任务重导入重试（v1.23）
 
-- **现象**：导入下载器目录（`D:\迅雷下载\…`）下一条无扩展名中文视频时，`<video>` 报 `MEDIA_ELEMENT_ERROR: Format error`，toast 弹出 `无法运行ffmpeg: Error: Command failed with exit code 1: …ffprobe.exe … -i <路径>` + 整段 ffprobe 版本横幅 + execa 堆栈，`stderr` 末行 `<路径>: No such file or directory`（`logs/error-2027-01-01.log` 13:27:51、13:28:03 两条）；任务落 error 后，文件回到该路径再导入，被「已在任务队列中」拦住无法恢复。
+- **现象**：导入下载器目录下一条无扩展名中文视频时，`<video>` 报 `MEDIA_ELEMENT_ERROR: Format error`，toast 弹出 `无法运行ffmpeg: Error: Command failed with exit code 1: …ffprobe.exe … -i <路径>` + 整段 ffprobe 版本横幅 + execa 堆栈，`stderr` 末行 `<路径>: No such file or directory`（`logs/error-2027-01-01.log` 13:27:51、13:28:03 两条）；任务落 error 后，文件回到该路径再导入，被「已在任务队列中」拦住无法恢复。
 - **判定**：同一文件/路径在文件存在时 ffprobe 与 `<video>` 均正常（实测 356MB 无扩展名中文路径 → ready，时长 473.92s），失败瞬间文件不在该路径（下载器仍在落盘 / 改名搬移）；旧逻辑既把原始 ffmpeg 输出灌进 toast，又没有恢复入口。
 - **改动**：
   - `src/ffmpeg.js`：新增 `isProbeFileMissingError(err)`——仅当 ffprobe 真的运行（有 `exitCode`）且 stderr 含 `No such file or directory` 时判为「文件缺失」；ffprobe 自身启动失败（`err.code === 'ENOENT'`、无 exitCode）不算。
@@ -521,7 +521,7 @@
 
 ### 2026-12-31 · 单文件剪切 / 多文件剪辑全流程测试与 4 项修复
 
-- **测试范围**：新增两条端到端全流程脚本（真实 Electron 应用 + CDP 驱动真实界面，不调用写操作钩子）——单文件剪切 15 步（拖入 09 → 起点 10.033 / 终点 20.033 → 逐帧 `,` ×3 + 快捷键 `o` → 命名「开场」→ 添加第 2 段 [20.033, 30.033] → 预览文件名 → 导出两段 → 编辑后再次导出 → 自动合并导出）与多文件剪辑 10 步（三文件同拖入队 → 分别切段/命名 → 一键批量导出 → 校验 4 个产物与 3 份 EDL → 回看/修改已导出任务 → 刷新后 EDL 自动恢复）。素材为 `D:\蛙泳` 的 09/10/11 拷贝到 `.tmp-flow/` 的副本，`D:\蛙泳` 无写入。结果：S 15/15、M 10/10、Jest 4 套件 11/11（新增 `formatDuration` 舍入单测）；测试用例文档升级 v1.2（101 条，新增 §5.9/5.10，缺陷表追加 D-18..D-21）。
+- **测试范围**：新增两条端到端全流程脚本（真实 Electron 应用 + CDP 驱动真实界面，不调用写操作钩子）——单文件剪切 15 步（拖入 09 → 起点 10.033 / 终点 20.033 → 逐帧 `,` ×3 + 快捷键 `o` → 命名「开场」→ 添加第 2 段 [20.033, 30.033] → 预览文件名 → 导出两段 → 编辑后再次导出 → 自动合并导出）与多文件剪辑 10 步（三文件同拖入队 → 分别切段/命名 → 一键批量导出 → 校验 4 个产物与 3 份 EDL → 回看/修改已导出任务 → 刷新后 EDL 自动恢复）。素材为 `测试素材目录` 的 09/10/11 拷贝到 `.tmp-flow/` 的副本，`测试素材目录` 无写入。结果：S 15/15、M 10/10、Jest 4 套件 11/11（新增 `formatDuration` 舍入单测）；测试用例文档升级 v1.2（101 条，新增 §5.9/5.10，缺陷表追加 D-18..D-21）。
 - **D-18（S2，`src/util/duration.js`）**：`formatDuration` 用浮点 `Math.floor(ms*1000)` 取毫秒，`10.033 - 10` 的浮点误差 0.032999… 被截断成 32 ms，导致输入回显、片段卡片、总时长与导出文件名都显示 `10.032`。修复：先 `Math.round(secondsAbs * 1000)` 取整千分秒再拆分，毫秒部分用 `Math.round`。
 - **D-19（S2，`src/SegmentList.jsx` / `src/App.jsx`）**：片段时长毫秒与帧数用 `Math.floor`，新段起点落在帧栅格（20.033333…）时 `[20.0333…, 30.033]` 实算 9.99967 s，卡片显示 `9999 毫秒, 299 帧`（应 10000 / 300）。修复：`durationMsFormatted` 与 `getFrameCount` 均改 `Math.round`。
 - **D-20（S1，`src/App.jsx` / `src/task.js`）**：① 单文件导出 `onExportConfirm` 成功后未回写任务，队列行仍「就绪」、`outputFiles` 未记录，可被批量重复导出；② `captureTaskFromState` 快照固定带 `status: READY, exportedAt: null, outputFiles: []`，`commitCurrentTask` 与 `activateTask` 切换时整对象覆盖，导致已导出任务（含批量导出的 `done`）被降级回就绪且丢失导出信息。修复：`onExportConfirm` 记录发起导出的 `exportTaskId` 并在成功后写入 `DONE / exportedAt / outputFiles`；`task.js` 新增 `mergeTaskSnapshot(task, snapshot)`——编辑字段（`cutSegments` / `disabledSegmentIds` / `rotation` / `startTimeOffset` / `customOutDir`）未变则保留原状态与导出信息，有变化且原为 `DONE/FAILED` 才复位 `READY` 并清空；`commitCurrentTask`、`activateTask`（切换时对上一位任务）统一走它。
@@ -530,7 +530,7 @@
 
 ### 2026-12-31 · 测试用例与 17 项缺陷修复（真实素材端到端回归）
 
-- 新增测试用例文档 `../lossless-cut-测试用例.md`（76 条，A 启动 6 / B 导入 10 / C 队列 9 / D 时间轴 11 / E 片段 10 / F 导出 14 / G 工具 8 / H 界面与设置 8），用 `D:\蛙泳` 11 个真实视频驱动真实 Electron 应用执行，导出/截帧用 ffprobe 校验。全部 76 条执行通过（脚本结果键 78 个：TC-C-08 拆为 C-08a / C-08 / C-08-single），发现并修复缺陷 17 项（S1 4 / S2 9 / S3 4），清单与实测数据见测试用例文档 §7。
+- 新增测试用例文档 `../lossless-cut-测试用例.md`（76 条，A 启动 6 / B 导入 10 / C 队列 9 / D 时间轴 11 / E 片段 10 / F 导出 14 / G 工具 8 / H 界面与设置 8），用 `测试素材目录` 11 个真实视频驱动真实 Electron 应用执行，导出/截帧用 ffprobe 校验。全部 76 条执行通过（脚本结果键 78 个：TC-C-08 拆为 C-08a / C-08 / C-08-single），发现并修复缺陷 17 项（S1 4 / S2 9 / S3 4），清单与实测数据见测试用例文档 §7。
 
 - **本次新增修复（TC-H 轮）**：
   - D-16 中文片段卡片显示英文单位：`SegmentList.jsx` 的 `<Trans>{{ durationMsFormatted }} ms, {{ frameCount }} frames</Trans>` 在该版本 react-i18next 会把插值后的文本直接作为默认 key，永不命中旧 `<0>/<2>` 键；改为 `t('{{durationMsFormatted}} ms, {{frameCount}} frames', {...})`，en / zh_Hans / ko 三语言包补齐运行时键（zh：「… 毫秒, … 帧」）。
@@ -538,12 +538,12 @@
 
 - **同批修复的其余缺陷**（背景：任务队列与批量导出为改造新增）：单文件打开不入队/不切换与重复项、无路径归一化去重、不存在文件入队、队列任务 EDL 不恢复、探测完成覆盖用户切点、队列片段数/批量徽标/批量导出读过期状态、移除活动任务不回退、切任务竞态（旧编辑器状态覆盖新任务，出现重复 filePath/状态被改回 ready）、片段导出开关 title 语义相反、导出确认路径漏传 `filePath` 致 `optionalTransferTimestamps` TypeError、倒转模式批量导出不遵循、双击全部导出并发、中文片段标签被 `filenamify` 替换成 `__`、已导出任务不可再激活/编辑不回退状态、旋转 360° 后回到 0°、空状态点导出无提示。详见测试用例文档 §7.3。
 
-- 测试基础设施约定：执行期工作目录切到 `.tmp-out`（EDL/导出/截帧都写这里），每个用例前清理 `D:\蛙泳` 与 `.tmp-out` 两侧 `*-llc-edl.csv`；结束恢复 `customOutDir=undefined` 并清空 `.tmp-out`。自动化脚本（CDP 驱动）为一次性产物，结果回填后已清理。
+- 测试基础设施约定：执行期工作目录切到 `.tmp-out`（EDL/导出/截帧都写这里），每个用例前清理 `测试素材目录` 与 `.tmp-out` 两侧 `*-llc-edl.csv`；结束恢复 `customOutDir=undefined` 并清空 `.tmp-out`。自动化脚本（CDP 驱动）为一次性产物，结果回填后已清理。
 
 ### 2026-12-31 · 修复「视频无法导入」（真实素材回归）
 
-- 用 `D://蛙泳` 的 11 个真实视频（H.264 1080p30 + AAC，4.5–16.8 分钟，单文件 33–319MB，共 2GB）替换此前 320×240 的小测试片段做端到端测试，覆盖：原生「文件 > 打开」对话框、`file-opened` 主进程通道、拖放、`__lcTest` 入口、逐个激活、剪切导出、缩略图/波形、截帧。
-- **用户感知的「导入不了」根因不在文件本身**：文件、ffprobe、`<video>`（`file:///D:/%E8%9B%99%E6%B3%B3/...`）、ffmpeg 对中文路径都正常。问题在任务队列引入后的 `userOpenFiles`——只要队列已有活动任务，新打开的文件**仅追加到队列末尾、编辑器不切换**，看起来像「点了打开没反应」；重复打开同一文件还会产生重复队列项（实测 11 → 14）。
+- 用 `测试素材目录` 的 11 个真实视频（H.264 1080p30 + AAC，4.5–16.8 分钟，单文件 33–319MB，共 2GB）替换此前 320×240 的小测试片段做端到端测试，覆盖：原生「文件 > 打开」对话框、`file-opened` 主进程通道、拖放、`__lcTest` 入口、逐个激活、剪切导出、缩略图/波形、截帧。
+- **用户感知的「导入不了」根因不在文件本身**：文件、ffprobe、`<video>`（`file:///测试素材目录/...`）、ffmpeg 对中文路径都正常。问题在任务队列引入后的 `userOpenFiles`——只要队列已有活动任务，新打开的文件**仅追加到队列末尾、编辑器不切换**，看起来像「点了打开没反应」；重复打开同一文件还会产生重复队列项（实测 11 → 14）。
 - **修复**：① 路径归一化（`path.normalize` + Windows 下小写）后按路径去重，同一批次与已有队列都不再重复入队；② 显式打开（菜单 / 拖放 / 命令行）时 `commitCurrentTask()` 保存当前编辑快照并立即激活首个新任务，探测队列完成后 `hydrateFromTask` 自动补齐元数据；③ 重复打开已入队文件时改为**跳转/激活该任务**并提示「已在任务队列中」（中英文各补 1 条 i18n）；④ 队列「导入更多」传 `activateFirst: false`，保持只追加、不打断当前编辑。
 - 实测：原生对话框一次选 11 个文件 → 任务队列 11 项 / 11 就绪、无重复、激活 01 并显示预览；再打开已入队文件 → 数量不变、跳到该任务并提示；混合分隔符与大小写、新+旧混合、单文件空队列路径均通过。导出 `10_batch-00.00.00.000-00.00.20.000.mp4`（20.067s / 2.76MB）、截帧 jpeg、波形 ffmpeg 管道、缩略图 blob 均正常。
 
